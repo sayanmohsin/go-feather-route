@@ -1,21 +1,8 @@
-import { withMermaid } from "vitepress-plugin-mermaid";
-
-export default withMermaid({
+export default {
   title: "Go Feather Route",
   description: "A fast, featherweight OpenAI-compatible model router written in Go.",
   base: "/go-feather-route/",
   cleanUrls: true,
-  mermaid: {
-    theme: "dark",
-    themeVariables: {
-      primaryColor: "#132a2a",
-      primaryTextColor: "#f0f7f5",
-      primaryBorderColor: "#7df9d2",
-      lineColor: "#7df9d2",
-      secondaryColor: "#10161d",
-      tertiaryColor: "#0d1218",
-    },
-  },
   themeConfig: {
     nav: [
       { text: "Guide", link: "/getting-started" },
@@ -66,4 +53,4 @@ export default withMermaid({
     ],
     socialLinks: [{ icon: "github", link: "https://github.com/sayanmohsin/go-feather-route" }],
   },
-});
+};

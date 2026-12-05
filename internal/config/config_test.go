@@ -23,6 +23,32 @@ func TestLoadEnvironmentOverrides(t *testing.T) {
 	}
 }
 
+func TestLoadYAMLCompatibility(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		data string
+		fail bool
+	}{
+		{name: "unknown fields remain accepted", data: "server:\n  address: ':4200'\n  future_field: value\n"},
+		{name: "malformed document", data: "server: [\n", fail: true},
+		{name: "duplicate keys", data: "server:\n  address: ':4200'\n  address: ':4300'\n", fail: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(path, []byte(tc.data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load(path, map[string]string{})
+			if (err != nil) != tc.fail {
+				t.Fatalf("Load error = %v, want failure %v", err, tc.fail)
+			}
+			if !tc.fail && cfg.Server.Address != ":4200" {
+				t.Fatalf("address = %q", cfg.Server.Address)
+			}
+		})
+	}
+}
+
 func TestDiagnosticsAddressEnvironmentOverride(t *testing.T) {
 	config, err := Load("", map[string]string{"GOFEATHERROUTE_PPROF_ADDR": "127.0.0.1:6060"})
 	if err != nil {

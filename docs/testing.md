@@ -8,11 +8,16 @@ make test
 make race
 make lint
 make security
+make nice-code
 make bench
 ```
 
 Provider behavior is tested with local `httptest.Server` fixtures. Tests must
 cover both complete responses and streaming cancellation paths.
+
+Nice Code is advisory. `make nice-code` checks changed files and
+`make nice-code-all` scans the full project. Both use the version pinned in the
+Makefile; CI uses the same pin for its SARIF report.
 
 When investigating a stalled response locally:
 

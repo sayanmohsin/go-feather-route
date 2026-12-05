@@ -2,15 +2,16 @@ SHELL := /bin/sh
 
 BIN := go-feather-route
 TOOLS_BIN := $(CURDIR)/bin
-NICE_CODE_VERSION ?= 0.3.2
+NICE_CODE_VERSION ?= 0.4.1
 NICE_CODE := npx --yes @sayanmohsin/nice-code@$(NICE_CODE_VERSION)
+NICE_CODE_FLAGS ?=
 
 # Pin Go 1.27-compatible tool releases so local and CI quality checks agree.
-STATICCHECK_VERSION := v0.8.1
-GOIMPORTS_VERSION := v0.50.0
-GOSEC_VERSION := v2.29.0
-GOVULNCHECK_VERSION := v1.8.0
-GOLANGCILINT_VERSION := v2.13.2
+STATICCHECK_VERSION := v0.8.2
+GOIMPORTS_VERSION := v0.53.0
+GOSEC_VERSION := v2.30.0
+GOVULNCHECK_VERSION := v1.10.0
+GOLANGCILINT_VERSION := v2.15.0
 
 .PHONY: tools fmt fmt-check test race coverage lint security config-check env-example-check nice-code nice-code-all nice-code-skills bench benchmark-go benchmark-litellm benchmark-matrix-go benchmark-matrix-litellm benchmark-deepseek build docker profile-goroutines check
 
@@ -57,7 +58,7 @@ env-example-check:
 	./scripts/check-env-example.sh
 
 nice-code:
-	$(NICE_CODE) --project . --changed --ci
+	$(NICE_CODE) --project . --changed --ci $(NICE_CODE_FLAGS)
 
 nice-code-all:
 	$(NICE_CODE) --project . --all --ci

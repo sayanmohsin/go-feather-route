@@ -13,8 +13,8 @@ jobs:
     name: Go quality
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
@@ -33,17 +33,17 @@ jobs:
     name: Documentation quality
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: docs/package-lock.json
       - run: npm ci
         working-directory: docs
       - run: npm run build
         working-directory: docs
-      - uses: DavidAnson/markdownlint-cli2-action@v20
+      - uses: DavidAnson/markdownlint-cli2-action@v25
         with:
           globs: "**/*.md"
       - uses: lycheeverse/lychee-action@v2
@@ -59,9 +59,12 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
       - name: Run Nice Code changed-file review
-        run: npx --yes @sayanmohsin/nice-code@0.3.2 --project . --changed --ci --format sarif > nice-code.sarif
+        run: make -s nice-code NICE_CODE_FLAGS="--format sarif" > nice-code.sarif
       - name: Upload Nice Code report
         if: always()
         uses: github/codeql-action/upload-sarif@v4
@@ -70,7 +73,7 @@ jobs:
           sarif_file: nice-code.sarif
       - name: Publish Nice Code report artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nice-code-report
           path: nice-code.sarif
@@ -79,7 +82,7 @@ jobs:
     name: Docker smoke
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
       - name: Build image
         run: docker build --tag go-feather-route:ci --build-arg VERSION=ci .

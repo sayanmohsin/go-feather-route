@@ -58,6 +58,20 @@ func TestStreamForwardsSplitDoneMarkerAndCompletes(t *testing.T) {
 	}
 }
 
+func TestStreamForwardsLargeEventAcrossReadBoundaries(t *testing.T) {
+	server := &Server{config: config.Config{Server: config.ServerConfig{StreamIdleTimeout: time.Second}}}
+	body := "data: " + strings.Repeat("x", 4096-len("data: ")-len("data: [DO")) + "data: [DONE]\n\n" + strings.Repeat("y", 40*1024)
+	response := httptest.NewRecorder()
+	upstream := provider.Response{
+		StatusCode: http.StatusOK,
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}
+	completed, _ := server.streamResponse(response, upstream)
+	if !completed || response.Body.String() != body {
+		t.Fatalf("stream completed = %v; forwarded %d of %d bytes", completed, response.Body.Len(), len(body))
+	}
+}
+
 type closeAwareReader struct {
 	closed chan struct{}
 	once   sync.Once

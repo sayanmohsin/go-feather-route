@@ -165,3 +165,14 @@ body {
     transition: none;
   }
 }
+/* The site uses a dark canvas even when the system appearance is light. */
+.mermaid-container .messageText,
+.mermaid-container .loopText,
+.mermaid-container .labelText {
+  fill: #f0f7f5 !important;
+}
+
+.mermaid-container .messageLine0,
+.mermaid-container .messageLine1 {
+  stroke: #a7d8c9 !important;
+}

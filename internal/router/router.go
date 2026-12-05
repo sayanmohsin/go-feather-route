@@ -655,7 +655,9 @@ func (s *Server) streamResponseWithUsage(response http.ResponseWriter, upstream 
 	if canFlush {
 		flusher.Flush()
 	}
-	buffer := make([]byte, 32*1024)
+	// Most SSE events are small; cap the per-stream read buffer rather than
+	// allocating 32 KiB for the lifetime of every concurrent stream.
+	buffer := make([]byte, 4*1024)
 	started := time.Now()
 	var firstByte time.Duration
 	var streamUsage usage.Tokens

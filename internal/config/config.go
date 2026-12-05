@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // Config is the validated application configuration.
@@ -107,7 +107,7 @@ func LoadWithOverrides(path string, env map[string]string, overrides Overrides) 
 		if err != nil {
 			return Config{}, fmt.Errorf("read config %q: %w", path, err)
 		}
-		if err := yaml.Unmarshal(data, &config); err != nil {
+		if err := yaml.Load(data, &config, yaml.WithV3Defaults()); err != nil {
 			return Config{}, fmt.Errorf("parse config %q: %w", path, err)
 		}
 	}
