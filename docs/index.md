@@ -14,12 +14,6 @@ hero:
     - theme: alt
       text: View on GitHub
       link: https://github.com/sayanmohsin/go-feather-route
-    - theme: alt
-      text: Docker Hub
-      link: https://hub.docker.com/r/sayanmohsin/go-feather-route
-    - theme: alt
-      text: Benchmark details
-      link: /benchmarks
 
 features:
   - icon: ⚡
