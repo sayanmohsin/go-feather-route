@@ -39,8 +39,8 @@ features:
 <div class="benchmark-note">
   <strong>Compatibility:</strong> the current surface covers chat completions,
   embeddings, model discovery, and server-sent events. Provider behavior still
-  varies; review the <a href="./litellm-compatibility">compatibility contract</a>
-  and <a href="./compatibility-gaps">known gaps</a> before switching an integration.
+  varies; review the <a href="https://sayanmohsin.github.io/go-feather-route/litellm-compatibility">compatibility contract</a>
+  and <a href="https://sayanmohsin.github.io/go-feather-route/compatibility-gaps">known gaps</a> before switching an integration.
 </div>
 
 The gateway also has an opt-in typed `POST /v1/systemone` extension for bounded
@@ -62,18 +62,18 @@ flowchart LR
 ## Choose your next step
 
 <div class="path-grid">
-  <a class="path-card" href="./getting-started"><h3>Run it locally</h3><p>Start the gateway with one provider key, then verify health and model access.</p></a>
-  <a class="path-card" href="./docker"><h3>Deploy with Docker</h3><p>Run the non-root image and inject provider credentials when the container starts.</p></a>
-  <a class="path-card" href="./configuration"><h3>Configure model routes</h3><p>Map client-facing model names to provider models and set fallback behavior.</p></a>
-  <a class="path-card" href="./authentication"><h3>Protect the endpoint</h3><p>Set the gateway bearer token and review the authentication boundary.</p></a>
-  <a class="path-card" href="./benchmarks"><h3>Review benchmark evidence</h3><p>See the exact workload and platform limits behind the reference measurements.</p></a>
-  <a class="path-card" href="./troubleshooting"><h3>Troubleshoot a run</h3><p>Check common configuration, connection, readiness, and provider errors.</p></a>
+  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/getting-started"><h3>Run it locally</h3><p>Start the gateway with one provider key, then verify health and model access.</p></a>
+  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/docker"><h3>Deploy with Docker</h3><p>Run the non-root image and inject provider credentials when the container starts.</p></a>
+  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/configuration"><h3>Configure model routes</h3><p>Map client-facing model names to provider models and set fallback behavior.</p></a>
+  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/authentication"><h3>Protect the endpoint</h3><p>Set the gateway bearer token and review the authentication boundary.</p></a>
+  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/benchmarks"><h3>Review benchmark evidence</h3><p>See the exact workload and platform limits behind the reference measurements.</p></a>
+  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/troubleshooting"><h3>Troubleshoot a run</h3><p>Check common configuration, connection, readiness, and provider errors.</p></a>
 </div>
 
 <div class="benchmark-note">
   <strong>Performance evidence:</strong> reference measurements are workload- and
   platform-specific, not production guarantees. Read the
-  <a href="./benchmarks">benchmark methodology and results</a> before using them
+  <a href="https://sayanmohsin.github.io/go-feather-route/benchmarks">benchmark methodology and results</a> before using them
   to size a deployment.
 </div>
 
