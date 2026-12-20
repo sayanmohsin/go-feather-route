@@ -68,6 +68,7 @@ type ServerConfig struct {
 	MaxConcurrentRequests   int           `yaml:"max_concurrent_requests"`
 	MaxConcurrentEmbeddings int           `yaml:"max_concurrent_embeddings"`
 	MaxConcurrentStreams    int           `yaml:"max_concurrent_streams"`
+	MaxConcurrentSystemOne  int           `yaml:"max_concurrent_systemone"`
 }
 
 // AuthConfig controls gateway authentication.
@@ -81,9 +82,25 @@ type ProviderConfig struct {
 	BaseURL      string            `yaml:"base_url"`
 	APIKeyEnv    string            `yaml:"api_key_env"`
 	Kind         string            `yaml:"kind"`
+	Capabilities []string          `yaml:"capabilities"`
 	Models       []string          `yaml:"models"`
 	ModelAliases map[string]string `yaml:"model_aliases"`
 	APIKey       string            `yaml:"-"`
+}
+
+// Supports reports whether a provider may serve an operation. Providers with
+// no capability list retain the legacy chat and embeddings behavior, while
+// typed systemOne access always requires explicit opt-in.
+func Supports(capabilities []string, capability string) bool {
+	if len(capabilities) == 0 {
+		return capability != "systemone"
+	}
+	for _, configured := range capabilities {
+		if configured == capability {
+			return true
+		}
+	}
+	return false
 }
 
 // Overrides contains command-line values that take precedence over the
@@ -167,6 +184,7 @@ func defaults() Config {
 			MaxConcurrentRequests:   16,
 			MaxConcurrentEmbeddings: 2,
 			MaxConcurrentStreams:    4,
+			MaxConcurrentSystemOne:  2,
 		},
 		Auth:       AuthConfig{APIKeyEnv: "GOFEATHERROUTE_API_KEY"},
 		Usage:      UsageConfig{APIKeyEnv: "GOFEATHERROUTE_USAGE_API_KEY", TimeoutText: "2s"},
@@ -272,6 +290,13 @@ func applyEnvironment(config *Config, env map[string]string) error {
 		}
 		config.Server.MaxConcurrentStreams = parsed
 	}
+	if value := env["GOFEATHERROUTE_MAX_CONCURRENT_SYSTEMONE"]; value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil {
+			return fmt.Errorf("GOFEATHERROUTE_MAX_CONCURRENT_SYSTEMONE must be an integer: %w", err)
+		}
+		config.Server.MaxConcurrentSystemOne = parsed
+	}
 	config.Auth.APIKey = env[config.Auth.APIKeyEnv]
 	config.AllowInsecureHTTP = env["GOFEATHERROUTE_ALLOW_INSECURE_HTTP"] == "1" || env["GOFEATHERROUTE_ALLOW_INSECURE_HTTP"] == "true"
 	for name, provider := range config.Providers {
@@ -300,6 +325,9 @@ func validate(config *Config, env map[string]string) error {
 	if config.Server.MaxConcurrentStreams <= 0 {
 		return errors.New("server.max_concurrent_streams must be positive")
 	}
+	if config.Server.MaxConcurrentSystemOne <= 0 {
+		return errors.New("server.max_concurrent_systemone must be positive")
+	}
 	parsed, err := time.ParseDuration(config.Server.RequestTimeoutText)
 	if err != nil || parsed <= 0 {
 		return fmt.Errorf("server.request_timeout must be a positive duration: %q", config.Server.RequestTimeoutText)
@@ -324,6 +352,16 @@ func validate(config *Config, env map[string]string) error {
 		}
 		if provider.Kind != "openai-compatible" && provider.Kind != "ollama" {
 			return fmt.Errorf("providers.%s.kind must be openai-compatible or ollama", name)
+		}
+		seenCapabilities := make(map[string]struct{}, len(provider.Capabilities))
+		for _, capability := range provider.Capabilities {
+			if capability != "chat" && capability != "embeddings" && capability != "systemone" {
+				return fmt.Errorf("providers.%s.capabilities contains unsupported capability %q", name, capability)
+			}
+			if _, ok := seenCapabilities[capability]; ok {
+				return fmt.Errorf("providers.%s.capabilities contains duplicate capability %q", name, capability)
+			}
+			seenCapabilities[capability] = struct{}{}
 		}
 		parsedURL, err := url.Parse(provider.BaseURL)
 		if err != nil || parsedURL.Host == "" {

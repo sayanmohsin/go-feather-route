@@ -1,8 +1,8 @@
 # LiteLLM compatibility contract
 
 This document defines the Cloud-facing contract that Go Feather Route must
-match before it can be considered as a future LiteLLM replacement. Thingd Cloud
-continues to use LiteLLM while this contract is implemented and validated.
+match before it can be considered as a LiteLLM replacement. Current Cloud
+deployment status must be verified separately from this contract.
 
 Thingd Cloud remains the authority for users, projects, operation labels,
 reservations, quotas, billing attribution, usage rollups, caching, and Thingd
@@ -47,8 +47,9 @@ The gateway must:
 - Apply request, idle, and concurrency limits.
 - Surface provider failures before or during a stream.
 
-Cloud accumulates the streamed content and records usage once after successful
-completion. The gateway must not create Cloud usage events.
+Cloud accumulates the streamed content and owns its accounting. The gateway can
+send optional best-effort usage events to a configured consumer; the consumer
+must handle deduplication and accounting separately.
 
 ## Embedding contract
 
@@ -84,4 +85,4 @@ and reporting remain outside it.
 This contract is necessary but not sufficient for replacement. A future Cloud
 integration requires passing the project-memory, embedding-worker, accounting,
 cancellation, reliability, and benchmark gates described in the project plan.
-Until then, LiteLLM remains the only active Cloud gateway.
+Deployment and replacement decisions require separate verification and approval.

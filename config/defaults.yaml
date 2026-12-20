@@ -9,6 +9,7 @@ server:
   max_concurrent_requests: 16
   max_concurrent_embeddings: 2
   max_concurrent_streams: 4
+  max_concurrent_systemone: 2
 
 auth:
   api_key_env: "GOFEATHERROUTE_API_KEY"

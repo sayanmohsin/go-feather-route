@@ -34,6 +34,32 @@ thinking traces do not enter Cloud’s final response.
 Provider keys are referenced by environment-variable name. The gateway keeps
 keys server-side and forwards only the provider authorization header.
 
+## Typed systemOne providers
+
+Typed decision providers are opt-in. Add `systemone` explicitly to the
+provider's capabilities and publish a model alias; providers without a
+capability list retain the legacy chat and embeddings behavior but cannot serve
+typed decisions:
+
+```yaml
+providers:
+  typesafe:
+    base_url: "https://api.typesafe.ai/v1"
+    api_key_env: "TYPESAFE_API_KEY"
+    capabilities: [systemone]
+
+model_list:
+  - model_name: jev-latest
+    provider: typesafe
+    upstream_model: jev-latest
+```
+
+The corresponding `TYPESAFE_API_KEY` stays in the Go Feather environment. The
+gateway sends the validated request to `<base_url>/systemone`, does not stream,
+does not replay ambiguous failures, and does not use configured model fallbacks
+for typed requests. Cloud remains responsible for sanitization, quotas,
+reservations, fallback, and manual review.
+
 Provider `kind` selects provider-specific request behavior. The default
 `openai-compatible` kind forwards the shared OpenAI-compatible contract;
 `ollama` additionally maps configured aliases to local model names and maps

@@ -3,12 +3,12 @@
 [![CI](https://github.com/sayanmohsin/go-feather-route/actions/workflows/ci.yml/badge.svg)](https://github.com/sayanmohsin/go-feather-route/actions/workflows/ci.yml)
 [![Documentation](https://github.com/sayanmohsin/go-feather-route/actions/workflows/docs.yml/badge.svg)](https://sayanmohsin.github.io/go-feather-route/)
 [![Docker Pulls](https://img.shields.io/docker/pulls/sayanmohsin/go-feather-route)](https://hub.docker.com/r/sayanmohsin/go-feather-route)
-[![Go](https://img.shields.io/badge/go-1.27.1-00ADD8.svg)](https://go.dev/)
+[![Go](https://img.shields.io/badge/go-1.27.5-00ADD8.svg)](https://go.dev/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-00ADD8.svg)](LICENSE)
 
 ## A fast, featherweight, OpenAI-compatible model-routing gateway written in Go
 
-Go Feather Route is a small Go 1.27.1 gateway for routing chat and embeddings
+Go Feather Route is a small Go 1.27.5 gateway for routing chat and embeddings
 requests to OpenAI-compatible provider endpoints. It gives applications one
 authenticated boundary for provider credentials, model aliases, request
 limits, retries, timeouts, and streaming responses.
@@ -25,6 +25,8 @@ database, queue, dashboard, or large platform runtime.
 - Configurable provider base URLs and model aliases.
 - Ordered configured fallbacks, retryable-status routing, and provider cooldowns.
 - Non-streaming and Server-Sent Events streaming responses.
+- Opt-in typed `POST /v1/systemone` decisions for bounded `choice`, `noul`,
+  and `score` questions, with provider credentials kept behind the gateway.
 - Bounded request bodies, timeouts, retries, and concurrent work.
 - Liveness, readiness, status, model status, Prometheus-style metrics, and
   opt-in private runtime diagnostics.
@@ -33,6 +35,14 @@ database, queue, dashboard, or large platform runtime.
 - Static, non-root, multi-architecture Docker images.
 - Planned Thingd MCP integration as a separate capability boundary, never a
   core dependency.
+
+### Compatibility scope
+
+Chat Completions, embeddings, model discovery, and SSE streaming cover the
+gateway's current OpenAI-compatible surface. Compatibility depends on the
+provider and request shape; other OpenAI APIs and complete LiteLLM parity are
+not implied. Check the [compatibility contract](docs/litellm-compatibility.md)
+and [known gaps](docs/compatibility-gaps.md) before migrating an integration.
 
 ## Architecture
 
@@ -47,16 +57,25 @@ flowchart LR
 The router does not embed Thingd and does not access databases directly. The
 planned connector will use the authenticated Thingd MCP boundary when added.
 
+Typed `systemOne` decisions are a separate opt-in capability. They use a
+dedicated concurrency limit, require an explicit provider capability, and do
+not replay ambiguous requests or use provider fallbacks. See the
+[typed provider guide](docs/providers.md#typed-systemone-providers) and
+[API contract](docs/api.md#post-v1systemone).
+
 ## Quickstart
 
-Prerequisites: Go 1.27.1 and provider credentials.
+Prerequisites: Go 1.27.5 and provider credentials.
 
 ```bash
-cp .env.example .env
 export GOFEATHERROUTE_API_KEY=gateway-key
 export OPENAI_API_KEY=your-key
 go run ./cmd/go-feather-route
 ```
+
+The gateway reads environment variables from the process; it does not load
+`.env` files automatically. See [environment configuration](docs/environment.md)
+for the available settings and secret injection options.
 
 Check health and models:
 
@@ -128,10 +147,9 @@ exposes those measurements. The homepage shows a concise summary; the full
 architecture context before the numbers are interpreted.
 
 A preliminary Thingd Cloud canary returned 10/10 successful chat requests
-through both gateways and showed lower Go Feather Route p95 latency and
-streaming time-to-first-byte in that sample. Re-run the documented comparison
-after changing routes or provider models; the canary is not a substitute for
-production monitoring. See the [Cloud canary results](docs/benchmarks.md#thingd-cloud-canary).
+through both gateways. Its small sample and differing provider response times
+do not establish a performance advantage. See the [Cloud canary results](docs/benchmarks.md#thingd-cloud-canary)
+and the benchmark methodology before comparing performance.
 
 ## Long-term direction
 
@@ -152,6 +170,7 @@ standalone router remains useful without Thingd.
 - [Streaming](docs/streaming.md)
 - [Health and operations](docs/health.md)
 - [Docker deployment](docs/docker.md)
+- [Ubuntu power-box deployment](docs/deployment-power-box.md)
 - [Benchmarks](docs/benchmarks.md)
 - [LiteLLM compatibility contract](docs/litellm-compatibility.md)
 - [Compatibility gap matrix](docs/compatibility-gaps.md)

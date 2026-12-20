@@ -34,7 +34,16 @@ type ClientAPI interface {
 	Embedding(context.Context, []byte) (Response, error)
 }
 
+// SystemOneClientAPI is the separate typed decision capability. It is kept
+// distinct from ClientAPI so chat and embeddings cannot accidentally route to
+// a provider that was only configured for typed decisions.
+type SystemOneClientAPI interface {
+	ProviderName() string
+	SystemOne(context.Context, []byte) (Response, error)
+}
+
 var _ ClientAPI = Client{}
+var _ SystemOneClientAPI = Client{}
 
 // NewHTTPClient creates the shared connection-reusing client for providers.
 func NewHTTPClient() *http.Client {
@@ -154,6 +163,22 @@ func (c Client) Embedding(ctx context.Context, body []byte) (Response, error) {
 		return response, nil
 	}
 	return Response{}, lastErr
+}
+
+// SystemOne sends one typed decision request without retries. A transport
+// failure after request delivery is ambiguous and must not be replayed.
+func (c Client) SystemOne(ctx context.Context, body []byte) (Response, error) {
+	if c.APIKey == "" {
+		return Response{}, fmt.Errorf("provider %s is not configured: API key is empty", c.Name)
+	}
+	preparedBody, err := c.prepareModelBody(body)
+	if err != nil {
+		return Response{}, err
+	}
+	endpoint := strings.TrimRight(c.BaseURL, "/") + "/systemone"
+	response, err := c.doJSON(ctx, endpoint, preparedBody, "application/json")
+	response.Attempts = 1
+	return response, err
 }
 
 func (c Client) prepareChatBody(body []byte) ([]byte, error) {

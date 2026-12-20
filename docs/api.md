@@ -24,6 +24,8 @@ Set `Authorization: Bearer <GOFEATHERROUTE_API_KEY>` for protected routes:
 
 - `GET /v1/models`
 - `POST /v1/chat/completions`
+- `POST /v1/embeddings`
+- `POST /v1/systemone`
 - `GET /status/models`
 - `GET /status/models/{model}`
 
@@ -54,8 +56,10 @@ enumerated unless they also have a `model_list` entry.
 
 Accepts an OpenAI-compatible embedding request. `model` and `input` are
 required; `input` may be a string or an array of strings. The request is
-forwarded to the selected provider and the provider response, including usage
-metadata and vector indexes, is preserved within the configured response limit.
+forwarded to the selected provider. Responses are size-limited and vectors are
+validated and ordered by index. When ordering is required, top-level response
+fields are retained, but additional fields on individual vector entries are
+not preserved. Provider usage metadata is retained.
 
 ```bash
 curl http://127.0.0.1:4000/v1/embeddings \
@@ -75,6 +79,25 @@ curl http://127.0.0.1:4000/v1/chat/completions \
   -H 'Authorization: Bearer gateway-key' \
   -H 'Content-Type: application/json' \
   -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Hello"}]}'
+```
+
+### `POST /v1/systemone`
+
+Accepts a validated typed decision request with `model`, JSON-compatible
+`state`, and named `questions`. Supported question types are `choice`, `noul`,
+and `score`; the response contains matching typed answers and
+`usage.input_tokens`/`usage.output_tokens`. The route is authenticated,
+non-streaming, bounded by `server.max_concurrent_systemone`, and requires an
+explicit `systemone` provider capability.
+The request timeout includes time waiting for a typed-decision slot; a request
+that expires in the queue returns `408`. Invalid provider answers return a
+generic `502` without exposing the provider response.
+
+```bash
+curl http://127.0.0.1:4000/v1/systemone \
+  -H 'Authorization: Bearer gateway-key' \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"jev-latest","state":{"source":"sanitized-schema"},"questions":{"sensitive":{"type":"noul","instructions":"Is this field sensitive?"}}}'
 ```
 
 ## Errors

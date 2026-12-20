@@ -19,7 +19,7 @@ are the source of truth for available behavior.
 - Multimodal model APIs.
 - Per-tenant credentials, quotas, and usage controls.
 - Health-aware routing, fallback policy, and graceful degradation.
-- Prometheus/OpenTelemetry integration.
+- Expanded Prometheus metrics and optional OpenTelemetry integration.
 - Memory-aware deployment profiles for small hosts.
 - Planned Thingd MCP data capabilities through a separate connector boundary.
 - Managed-platform and edge deployment patterns.

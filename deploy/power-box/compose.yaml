@@ -1,0 +1,22 @@
+services:
+  go-feather-route:
+    image: ${GOFEATHERROUTE_IMAGE:-sayanmohsin/go-feather-route:0.1.7}
+    network_mode: host
+    environment:
+      GOFEATHERROUTE_ADDR: 127.0.0.1:4000
+      GOFEATHERROUTE_API_KEY: ${GOFEATHERROUTE_API_KEY:?GOFEATHERROUTE_API_KEY must be set}
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-ollama}
+      OLLAMA_API_BASE: http://127.0.0.1:11434/v1
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen3:4b}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M

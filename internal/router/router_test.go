@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -66,6 +67,249 @@ func TestChatProxiesNonStreamingRequest(t *testing.T) {
 	if response.Header().Get("X-RateLimit-Limit") != "10" {
 		t.Fatalf("rate limit header = %q", response.Header().Get("X-RateLimit-Limit"))
 	}
+}
+
+func TestSystemOneProxiesValidatedTypedRequest(t *testing.T) {
+	provider := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/v1/systemone" {
+			t.Fatalf("provider path = %q", request.URL.Path)
+		}
+		if request.Header.Get("Authorization") != "Bearer provider-secret" {
+			t.Fatalf("provider authorization = %q", request.Header.Get("Authorization"))
+		}
+		if request.Header.Get("X-Request-ID") != "systemone-request" {
+			t.Fatalf("provider request id = %q", request.Header.Get("X-Request-ID"))
+		}
+		body, err := io.ReadAll(request.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(body), `"state":{"table":"orders"}`) {
+			t.Fatalf("provider body = %s", body)
+		}
+		response.Header().Set("Content-Type", "application/json")
+		_, _ = response.Write([]byte(`{"model":"jev-test","answers":{"kind":{"type":"choice","choice":"entity","confidence":0.9,"probabilities":{"entity":0.9,"event":0.1}},"sensitive":{"type":"noul","noul":0.02}},"usage":{"input_tokens":11,"output_tokens":4}}`))
+	}))
+	defer provider.Close()
+
+	cfg := config.Config{
+		Server: config.ServerConfig{RequestTimeout: time.Second, MaxBodyBytes: 4096, MaxResponseBytes: 4096, MaxConcurrentRequests: 1, MaxConcurrentSystemOne: 1},
+		Auth:   config.AuthConfig{APIKey: "gateway-secret"},
+		Providers: map[string]config.ProviderConfig{
+			"typesafe": {BaseURL: provider.URL + "/v1", APIKey: "provider-secret", Capabilities: []string{"systemone"}},
+		},
+		Routes: map[string]string{"jev-test": "typesafe"},
+	}
+	server := httptest.NewServer(NewServer(cfg, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler())
+	defer server.Close()
+
+	request, err := http.NewRequest(http.MethodPost, server.URL+"/v1/systemone", strings.NewReader(`{"model":"jev-test","state":{"table":"orders"},"questions":{"kind":{"type":"choice","criteria":{"entity":null,"event":null}},"sensitive":{"type":"noul"}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer gateway-secret")
+	request.Header.Set("X-Request-ID", "systemone-request")
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusOK || !strings.Contains(string(body), `"input_tokens":11`) {
+		t.Fatalf("status=%d body=%s", response.StatusCode, body)
+	}
+	metrics, err := server.Client().Get(server.URL + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = metrics.Body.Close() }()
+	metricsBody, err := io.ReadAll(metrics.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(metricsBody), `provider="typesafe",model="jev-test"`) {
+		t.Fatalf("typed route metric missing: %s", metricsBody)
+	}
+}
+
+func TestSystemOneRejectsOversizedProviderResponse(t *testing.T) {
+	provider := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		_, _ = response.Write([]byte(`{"model":"jev-test","answers":{"x":{"type":"noul","noul":0.5}},"usage":{"input_tokens":1,"output_tokens":1},"padding":"too-large"}`))
+	}))
+	defer provider.Close()
+	cfg := config.Config{
+		Server: config.ServerConfig{RequestTimeout: time.Second, MaxBodyBytes: 4096, MaxResponseBytes: 32, MaxConcurrentRequests: 1},
+		Providers: map[string]config.ProviderConfig{
+			"typesafe": {BaseURL: provider.URL, APIKey: "provider-secret", Capabilities: []string{"systemone"}},
+		},
+		Routes: map[string]string{"jev-test": "typesafe"},
+	}
+	request := httptest.NewRequest(http.MethodPost, "/v1/systemone", strings.NewReader(`{"model":"jev-test","state":null,"questions":{"x":{"type":"noul"}}}`))
+	response := httptest.NewRecorder()
+	NewServer(cfg, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusBadGateway || !strings.Contains(response.Body.String(), "exceeded configured limit") {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestSystemOneQueueRespectsRequestTimeout(t *testing.T) {
+	cfg := config.Config{
+		Server: config.ServerConfig{RequestTimeout: 30 * time.Millisecond, MaxBodyBytes: 4096, MaxConcurrentSystemOne: 1},
+		Providers: map[string]config.ProviderConfig{
+			"typesafe": {BaseURL: "https://provider.example/v1", APIKey: "provider-secret", Capabilities: []string{"systemone"}},
+		},
+		Routes: map[string]string{"jev-test": "typesafe"},
+	}
+	server := NewServer(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	server.systemOneSemaphore <- struct{}{}
+	request := httptest.NewRequest(http.MethodPost, "/v1/systemone", strings.NewReader(`{"model":"jev-test","state":null,"questions":{"x":{"type":"noul"}}}`))
+	response := httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusRequestTimeout {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestSystemOneDoesNotExposeInvalidProviderAnswer(t *testing.T) {
+	provider := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		_, _ = response.Write([]byte(`{"model":"m","answers":{"x":{"type":"choice","choice":"provider-private-value","confidence":1,"probabilities":{"ok":1}}},"usage":{"input_tokens":1,"output_tokens":1}}`))
+	}))
+	defer provider.Close()
+	cfg := config.Config{
+		Server: config.ServerConfig{RequestTimeout: time.Second, MaxBodyBytes: 4096, MaxResponseBytes: 4096},
+		Providers: map[string]config.ProviderConfig{
+			"typesafe": {BaseURL: provider.URL, APIKey: "provider-secret", Capabilities: []string{"systemone"}},
+		},
+		Routes: map[string]string{"jev-test": "typesafe"},
+	}
+	request := httptest.NewRequest(http.MethodPost, "/v1/systemone", strings.NewReader(`{"model":"jev-test","state":null,"questions":{"x":{"type":"choice","criteria":{"ok":null}}}}`))
+	response := httptest.NewRecorder()
+	NewServer(cfg, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusBadGateway || strings.Contains(response.Body.String(), "provider-private-value") {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestSystemOneDoesNotUseConfiguredFallback(t *testing.T) {
+	var primaryCalls, fallbackCalls int
+	primary := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		primaryCalls++
+		response.Header().Set("Retry-After", "2")
+		response.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = response.Write([]byte(`{"error":{"message":"provider-secret"}}`))
+	}))
+	defer primary.Close()
+	fallback := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		fallbackCalls++
+		_, _ = response.Write([]byte(`{"model":"fallback","answers":{},"usage":{"input_tokens":1,"output_tokens":1}}`))
+	}))
+	defer fallback.Close()
+
+	cfg := config.Config{
+		Server: config.ServerConfig{RequestTimeout: time.Second, MaxBodyBytes: 4096, MaxResponseBytes: 4096, MaxConcurrentRequests: 1},
+		Providers: map[string]config.ProviderConfig{
+			"primary":  {BaseURL: primary.URL, APIKey: "primary", Capabilities: []string{"systemone"}},
+			"fallback": {BaseURL: fallback.URL, APIKey: "fallback", Capabilities: []string{"systemone"}},
+		},
+		ModelList: []config.ModelRoute{{ModelName: "jev-test", Provider: "primary", Fallbacks: []string{"fallback"}}},
+		Routes:    map[string]string{"jev-test": "primary"},
+	}
+	request := httptest.NewRequest(http.MethodPost, "/v1/systemone", strings.NewReader(`{"model":"jev-test","state":null,"questions":{"x":{"type":"noul"}}}`))
+	response := httptest.NewRecorder()
+	NewServer(cfg, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusServiceUnavailable || primaryCalls != 1 || fallbackCalls != 0 {
+		t.Fatalf("status=%d primary=%d fallback=%d body=%s", response.Code, primaryCalls, fallbackCalls, response.Body.String())
+	}
+	if response.Header().Get("Retry-After") != "2" {
+		t.Fatalf("retry-after header = %q", response.Header().Get("Retry-After"))
+	}
+	if strings.Contains(response.Body.String(), "provider-secret") {
+		t.Fatal("provider error body leaked")
+	}
+}
+
+func TestSystemOneUsesDedicatedConcurrencyLimit(t *testing.T) {
+	var active, maximum atomic.Int32
+	firstStarted := make(chan struct{})
+	secondStarted := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	releaseSecond := make(chan struct{})
+	provider := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		current := active.Add(1)
+		for {
+			previous := maximum.Load()
+			if current <= previous || maximum.CompareAndSwap(previous, current) {
+				break
+			}
+		}
+		defer active.Add(-1)
+		if request.Header.Get("X-Request-ID") == "first" {
+			close(firstStarted)
+			<-releaseFirst
+		} else {
+			close(secondStarted)
+			<-releaseSecond
+		}
+		_, _ = response.Write([]byte(`{"model":"jev-test","answers":{"x":{"type":"noul","noul":0.5}},"usage":{"input_tokens":1,"output_tokens":1}}`))
+	}))
+	defer provider.Close()
+	cfg := config.Config{
+		Server: config.ServerConfig{RequestTimeout: time.Second, MaxBodyBytes: 4096, MaxResponseBytes: 4096, MaxConcurrentRequests: 2, MaxConcurrentSystemOne: 1},
+		Providers: map[string]config.ProviderConfig{
+			"typesafe": {BaseURL: provider.URL, APIKey: "provider-secret", Capabilities: []string{"systemone"}},
+		},
+		Routes: map[string]string{"jev-test": "typesafe"},
+	}
+	server := httptest.NewServer(NewServer(cfg, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler())
+	defer server.Close()
+
+	request := func(id string) *http.Request {
+		request, err := http.NewRequest(http.MethodPost, server.URL+"/v1/systemone", strings.NewReader(`{"model":"jev-test","state":null,"questions":{"x":{"type":"noul"}}}`))
+		if err != nil {
+			panic(err)
+		}
+		request.Header.Set("X-Request-ID", id)
+		return request
+	}
+	firstDone := make(chan struct{})
+	go func() {
+		if response, err := server.Client().Do(request("first")); err == nil {
+			_ = response.Body.Close()
+		}
+		close(firstDone)
+	}()
+	select {
+	case <-firstStarted:
+	case <-time.After(time.Second):
+		t.Fatal("first typed request did not start")
+	}
+	secondDone := make(chan struct{})
+	go func() {
+		if response, err := server.Client().Do(request("second")); err == nil {
+			_ = response.Body.Close()
+		}
+		close(secondDone)
+	}()
+	select {
+	case <-secondStarted:
+		t.Fatal("second typed request bypassed concurrency limit")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if maximum.Load() != 1 {
+		t.Fatalf("maximum concurrent requests = %d", maximum.Load())
+	}
+	close(releaseFirst)
+	<-firstDone
+	select {
+	case <-secondStarted:
+	case <-time.After(time.Second):
+		t.Fatal("second typed request did not start")
+	}
+	close(releaseSecond)
+	<-secondDone
 }
 
 func TestChatRequiresAuthentication(t *testing.T) {

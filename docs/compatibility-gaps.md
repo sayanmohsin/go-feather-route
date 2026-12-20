@@ -1,9 +1,9 @@
 # LiteLLM compatibility gap matrix
 
 This matrix tracks standalone Go Feather Route parity with the LiteLLM
-behavior currently consumed by Thingd Cloud. It is an engineering checklist,
-and migration checklist. Go Feather Route is the Cloud primary; LiteLLM remains
-the explicit rollback path.
+behavior identified for Thingd Cloud. It is an engineering and migration
+checklist, not evidence of the currently deployed gateway. Cloud deployment
+status and any migration decision must be verified separately.
 
 | Area | Status | Evidence or remaining work | Priority |
 | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ the explicit rollback path.
 | Project memory workloads | Not verified | Validate indexing, retrieval, dimensions, and rebuild behavior through the gateway | P0 |
 | OpenAI-compatible errors | Partial | Error forwarding exists; compare exact Cloud error parsing and status expectations | P1 |
 | Request ID propagation | Supported | Gateway request ID is forwarded as `X-Request-ID` | P1 |
-| Usage and reservation accounting | Supported | Go Feather emits idempotent normalized usage events; Cloud deduplicates by request ID and owns quotas/settlement | P0 |
+| Usage and reservation accounting | Partial | Optional normalized usage events are delivered best-effort; consumer deduplication, quotas, and settlement require separate verification | P0 |
 | Cloud caching and quotas | Cloud-owned | Must remain outside the gateway and be tested during a future integration phase | P0 |
 | Health and readiness | Supported | Liveness, readiness, status, model status, and metrics endpoints exist | P1 |
 | Low-memory operation | Measured baseline | Repeat representative workloads with immutable images and recorded cgroup data | P1 |

@@ -3,7 +3,7 @@
 This harness compares Go Feather Route with the pinned LiteLLM image against a
 deterministic fake OpenAI-compatible provider. It does not call a paid model.
 
-Requirements: Docker, Docker Compose, Go 1.27.1, `curl`, and Bash.
+Requirements: Docker, Docker Compose, Go 1.27.5, `curl`, and Bash.
 
 Run one gateway:
 
@@ -26,6 +26,7 @@ Control the workload:
 BENCHMARK_REQUESTS=64 BENCHMARK_CONCURRENCY=8 ./benchmarks/run.sh go
 BENCHMARK_REQUESTS=64 BENCHMARK_CONCURRENCY=8 BENCHMARK_STREAMING=true ./benchmarks/run.sh litellm
 BENCHMARK_OPERATION=embeddings BENCHMARK_REQUESTS=64 BENCHMARK_CONCURRENCY=8 ./benchmarks/run.sh go
+BENCHMARK_OPERATION=systemone BENCHMARK_REQUESTS=64 BENCHMARK_CONCURRENCY=8 ./benchmarks/run.sh go
 ```
 
 Each run writes sanitized request results, raw Docker resource samples, a
@@ -42,9 +43,17 @@ restart state. On Linux hosts the sampler also records cgroup peak/current
 memory, CPU usage, CPU throttled time, and throttle count when the host exposes
 the cgroup files. Docker Desktop may omit those host-level cgroup fields.
 
-The runner supports both `chat` and `embeddings` operations. Streaming applies
+The runner supports `chat`, `embeddings`, and the deterministic `systemone`
+operation. `systemone` sends a fixed Jev-shaped `choice`/`noul`/`score` request
+to the fake provider and is available for Go Feather contract and overhead
+measurements only; it never requires TypeSafe credentials. Streaming applies
 to chat only. Each result records the gateway, operation, workload, and raw
 resource samples so comparisons use the same request shape and concurrency.
+
+The systemOne fixture is intentionally separate from the default chat/embedding
+matrix. Run it explicitly when measuring typed validation, concurrency, and
+usage reporting. A live Jev benchmark is a separate, manually approved gate
+and is not part of CI or the default benchmark workflows.
 
 The gateway's production instrumentation is enabled for every request. The
 matrix therefore measures the real metrics-enabled path and does not report a

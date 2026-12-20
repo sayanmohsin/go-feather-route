@@ -23,7 +23,7 @@ benchstat before.txt after.txt
 
 ## Go 1.27 validation
 
-The module declares Go 1.27.1. Capture the allocation baseline with the same
+The module recommends Go 1.27.5. Capture the allocation baseline with the same
 toolchain used by CI:
 
 ```bash
@@ -54,6 +54,20 @@ record includes the commit, Go version, host and image architecture, execution
 mode, request count, concurrency, warm-up count, image digest when available,
 and container limit. Unavailable values are represented as unavailable or
 `null`, never as a fabricated zero.
+
+For the future-ready typed decision path, run the deterministic Go Feather
+fixture explicitly:
+
+```bash
+BENCHMARK_OPERATION=systemone BENCHMARK_REQUESTS=256 BENCHMARK_CONCURRENCY=8 \
+  ./benchmarks/run.sh go
+```
+
+This fixture exercises authenticated `POST /v1/systemone`, typed
+`choice`/`noul`/`score` validation, score legends, dedicated concurrency, and
+usage fields against a local fake provider. It does not call Jev or require a
+provider key. Live Jev measurements remain an opt-in promotion gate and are
+excluded from CI and default matrices.
 
 The gateway instrumentation is part of the production request path, so the
 matrix measures metrics-enabled requests. A metrics-disabled comparison is

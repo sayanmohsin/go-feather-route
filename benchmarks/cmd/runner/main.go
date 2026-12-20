@@ -55,11 +55,11 @@ func main() {
 	requests := flag.Int("requests", 32, "number of requests")
 	concurrency := flag.Int("concurrency", 1, "maximum concurrent requests")
 	streaming := flag.Bool("stream", false, "use SSE streaming")
-	operation := flag.String("operation", "chat", "operation: chat or embeddings")
+	operation := flag.String("operation", "chat", "operation: chat, embeddings, or systemone")
 	warmup := flag.Int("warmup", 0, "number of unmeasured warm-up requests")
 	output := flag.String("output", "benchmark.json", "output JSON path")
 	flag.Parse()
-	if *requests < 1 || *concurrency < 1 || (*operation != "chat" && *operation != "embeddings") || (*operation == "embeddings" && *streaming) {
+	if *requests < 1 || *concurrency < 1 || (*operation != "chat" && *operation != "embeddings" && *operation != "systemone") || (*operation != "chat" && *streaming) {
 		fatal("requests and concurrency must be positive")
 	}
 
@@ -75,13 +75,11 @@ func main() {
 	jobs := make(chan int)
 	var wait sync.WaitGroup
 	for worker := 0; worker < *concurrency; worker++ {
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
+		wait.Go(func() {
 			for index := range jobs {
 				results[index] = request(context.Background(), client, *url, *key, *model, *operation, *streaming)
 			}
-		}()
+		})
 	}
 	for index := range *requests {
 		jobs <- index
@@ -107,9 +105,13 @@ func main() {
 func request(ctx context.Context, client *http.Client, baseURL, key, model, operation string, streaming bool) result {
 	endpoint := "/v1/chat/completions"
 	body := fmt.Sprintf(`{"model":%q,"stream":%t,"max_tokens":64,"response_format":{"type":"json_object"},"messages":[{"role":"user","content":"Return a short benchmark response as JSON."}]}`, model, streaming)
-	if operation == "embeddings" {
+	switch operation {
+	case "embeddings":
 		endpoint = "/v1/embeddings"
 		body = fmt.Sprintf(`{"model":%q,"input":["Return a short benchmark embedding.","Measure deterministic routing."]}`, model)
+	case "systemone":
+		endpoint = "/v1/systemone"
+		body = fmt.Sprintf(`{"model":%q,"state":{"connector_type":"fixture","tables":[{"name":"orders","estimated_rows":1200,"columns":[{"name":"order_id","data_type":"uuid","nullable":false},{"name":"email","data_type":"text","nullable":false}]}]},"questions":{"entity_type":{"type":"choice","instructions":"Classify the table.","criteria":{"entity":null,"event":null}},"sensitive":{"type":"noul","instructions":"Is this sensitive?","criteria":{"true":"sensitive","false":"not sensitive"}},"quality":{"type":"score","instructions":"Score quality.","criteria":["low","high"]}}}`, model)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+endpoint, bytes.NewBufferString(body))
 	if err != nil {

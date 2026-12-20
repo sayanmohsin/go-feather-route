@@ -23,7 +23,7 @@ hero:
 
 features:
   - icon: ⚡
-    title: Fast startup
+    title: Standalone deployment
     details: A static Go binary with a narrow dependency surface and no database, queue, or dashboard required.
   - icon: ◌
     title: Small footprint
@@ -33,7 +33,10 @@ features:
     details: Forward Server-Sent Events promptly and cancel upstream work when clients disconnect.
   - icon: ⇄
     title: OpenAI compatible
-    details: Keep existing clients while routing model aliases to OpenAI-compatible provider endpoints.
+    details: Route supported chat and embeddings requests to OpenAI-compatible provider endpoints.
+  - icon: ◈
+    title: Typed decisions
+    details: Opt into bounded systemOne choice, noul, and score decisions without exposing provider credentials.
   - icon: ▣
     title: Provider isolation
     details: Provider credentials stay server-side behind one private gateway boundary.
@@ -52,16 +55,16 @@ features:
   measurement environment and interpretation rules.
 </div>
 
-The first Thingd Cloud integration canary returned 10/10 successful chat
-requests through both Go Feather Route and LiteLLM, with lower Go Feather Route
-p95 latency and streaming time-to-first-byte in that sample. Embeddings and
-comparable resource usage remain qualification work; see the [full canary
+An exploratory Thingd Cloud canary returned 10/10 successful chat requests
+through both Go Feather Route and LiteLLM. Its small sample and different
+provider response times do not establish a performance advantage. Embeddings
+and comparable resource usage remain qualification work; see the [full canary
 results](benchmarks.md#thingd-cloud-canary).
 
 <div class="metric-grid">
-  <div class="metric-card"><div class="label">Gateway idle RSS</div><div class="value">~4.5 MiB</div><div class="note">Reference container measurement</div></div>
-  <div class="metric-card"><div class="label">Proxy p50</div><div class="value">0.64 ms</div><div class="note">16 requests / concurrency 4</div></div>
-  <div class="metric-card"><div class="label">Gateway image</div><div class="value">8.7 MB</div><div class="note">Static arm64 image</div></div>
+  <div class="metric-card"><div class="label">Gateway idle RSS</div><div class="value">~4.5 MiB</div><div class="note">Historical container sample</div></div>
+  <div class="metric-card"><div class="label">Proxy p50</div><div class="value">0.64 ms</div><div class="note">Historical sample: 16 requests / concurrency 4</div></div>
+  <div class="metric-card"><div class="label">Gateway image</div><div class="value">8.7 MB</div><div class="note">Historical static arm64 image</div></div>
   <div class="metric-card"><div class="label">Streaming</div><div class="value">SSE</div><div class="note">Forwarded without full buffering</div></div>
 </div>
 
@@ -83,6 +86,7 @@ flowchart LR
   <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/getting-started"><h3>Start routing</h3><p>Configure one provider and send an OpenAI-compatible request.</p></a>
   <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/docker"><h3>Deploy with Docker</h3><p>Use the non-root multi-architecture image with runtime-injected secrets.</p></a>
   <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/benchmarks"><h3>Measure the gateway</h3><p>Compare routing overhead and resource use with the pinned LiteLLM reference image.</p></a>
+  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/providers"><h3>Route typed decisions</h3><p>Enable systemOne explicitly for bounded choice, noul, and score provider decisions.</p></a>
   <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/health"><h3>Inspect runtime health</h3><p>Check readiness, metrics, and opt-in loopback diagnostics for stalled streams.</p></a>
   <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/thingd-mcp"><h3>Plan a Thingd boundary</h3><p>Keep the router standalone while defining a separate MCP capability boundary.</p></a>
 </div>
@@ -101,6 +105,7 @@ flowchart TB
     gateway --> models[Model discovery and aliases]
     gateway --> ops[Health, readiness, and metrics]
     gateway --> embeddings[Embeddings]
+    gateway -. opt-in .-> systemone[Typed systemOne decisions]
     gateway -. planned, separate .-> thingd[Thingd MCP data capabilities]
 ```
 

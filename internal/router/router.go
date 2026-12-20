@@ -38,6 +38,7 @@ type Server struct {
 	routeMu            sync.Mutex
 	semaphore          chan struct{}
 	embeddingSemaphore chan struct{}
+	systemOneSemaphore chan struct{}
 	streamSemaphore    chan struct{}
 	logger             *slog.Logger
 	usageReporter      usage.Reporter
@@ -46,6 +47,7 @@ type Server struct {
 	active             atomic.Int64
 	activeChat         atomic.Int64
 	activeEmbeddings   atomic.Int64
+	activeSystemOne    atomic.Int64
 	activeStreams      atomic.Int64
 	streamsTotal       atomic.Uint64
 	streamCompleted    atomic.Uint64
@@ -148,6 +150,9 @@ func NewServer(cfg config.Config, logger *slog.Logger) *Server {
 	if cfg.Server.MaxConcurrentEmbeddings <= 0 {
 		cfg.Server.MaxConcurrentEmbeddings = 2
 	}
+	if cfg.Server.MaxConcurrentSystemOne <= 0 {
+		cfg.Server.MaxConcurrentSystemOne = 2
+	}
 	if cfg.Server.MaxResponseBytes <= 0 {
 		cfg.Server.MaxResponseBytes = 8 << 20
 	}
@@ -174,6 +179,7 @@ func NewServer(cfg config.Config, logger *slog.Logger) *Server {
 		providerFailures:   make(map[string]int),
 		semaphore:          make(chan struct{}, cfg.Server.MaxConcurrentRequests),
 		embeddingSemaphore: make(chan struct{}, cfg.Server.MaxConcurrentEmbeddings),
+		systemOneSemaphore: make(chan struct{}, cfg.Server.MaxConcurrentSystemOne),
 		streamSemaphore:    make(chan struct{}, cfg.Server.MaxConcurrentStreams),
 		logger:             logger,
 		usageReporter:      usage.Reporter{Endpoint: cfg.Usage.Endpoint, APIKey: cfg.Usage.APIKey, Timeout: cfg.Usage.Timeout},
@@ -195,6 +201,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/models", s.models)
 	mux.HandleFunc("POST /v1/chat/completions", s.chat)
 	mux.HandleFunc("POST /v1/embeddings", s.embeddings)
+	mux.HandleFunc("POST /v1/systemone", s.systemOne)
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		started := time.Now()
 		tracked := &metricsResponseWriter{ResponseWriter: response}
@@ -264,6 +271,7 @@ func (s *Server) status(response http.ResponseWriter, _ *http.Request) {
 		"active":                      s.active.Load(),
 		"active_chat":                 s.activeChat.Load(),
 		"active_embeddings":           s.activeEmbeddings.Load(),
+		"active_systemone":            s.activeSystemOne.Load(),
 		"streams":                     s.activeStreams.Load(),
 		"streams_total":               s.streamsTotal.Load(),
 		"streams_completed":           s.streamCompleted.Load(),
@@ -316,6 +324,7 @@ func (s *Server) metrics(response http.ResponseWriter, _ *http.Request) {
 	_, _ = fmt.Fprintf(response, "go_feather_route_active_requests %d\n", s.active.Load())
 	_, _ = fmt.Fprintf(response, "go_feather_route_active_chat_requests %d\n", s.activeChat.Load())
 	_, _ = fmt.Fprintf(response, "go_feather_route_active_embeddings %d\n", s.activeEmbeddings.Load())
+	_, _ = fmt.Fprintf(response, "go_feather_route_active_systemone %d\n", s.activeSystemOne.Load())
 	_, _ = fmt.Fprintf(response, "go_feather_route_active_streams %d\n", s.activeStreams.Load())
 	_, _ = fmt.Fprintf(response, "go_feather_route_streams_total %d\n", s.streamsTotal.Load())
 	_, _ = fmt.Fprintf(response, "go_feather_route_streams_completed_total %d\n", s.streamCompleted.Load())
@@ -384,7 +393,7 @@ func (s *Server) chat(response http.ResponseWriter, request *http.Request) {
 		return
 	}
 	selectionStarted := time.Now()
-	clients, err := s.clientsFor(envelope.Model)
+	clients, err := s.clientsForCapability(envelope.Model, "chat", true)
 	s.recordDuration(&s.selectionMs, time.Since(selectionStarted))
 	if err != nil {
 		s.writeError(response, http.StatusBadRequest, err.Error())
@@ -470,7 +479,7 @@ func (s *Server) chat(response http.ResponseWriter, request *http.Request) {
 		}
 		if completed {
 			s.streamCompleted.Add(1)
-			s.reportUsage(request, selectedClient.ProviderName(), envelope.Model, streamUsage, "completed", upstreamDuration, upstream.Attempts, selectedIndex > 0)
+			s.reportUsage(request, selectedClient.ProviderName(), envelope.Model, streamUsage, upstreamDuration, upstream.Attempts, selectedIndex > 0)
 		} else {
 			s.streamAborted.Add(1)
 			if request.Context().Err() != nil {
@@ -488,7 +497,7 @@ func (s *Server) chat(response http.ResponseWriter, request *http.Request) {
 		s.writeError(response, http.StatusBadGateway, err.Error())
 		return
 	}
-	s.reportUsage(request, selectedClient.ProviderName(), envelope.Model, usage.ParseJSON(responseBody), "completed", upstreamDuration, upstream.Attempts, selectedIndex > 0)
+	s.reportUsage(request, selectedClient.ProviderName(), envelope.Model, usage.ParseJSON(responseBody), upstreamDuration, upstream.Attempts, selectedIndex > 0)
 	copyHeaders(response.Header(), upstream.Header)
 	response.WriteHeader(upstream.StatusCode)
 	_, _ = response.Write(responseBody)
@@ -510,7 +519,7 @@ func (s *Server) embeddings(response http.ResponseWriter, request *http.Request)
 		return
 	}
 	selectionStarted := time.Now()
-	clients, err := s.clientsFor(envelope.Model)
+	clients, err := s.clientsForCapability(envelope.Model, "embeddings", true)
 	s.recordDuration(&s.selectionMs, time.Since(selectionStarted))
 	if err != nil {
 		s.writeError(response, http.StatusBadRequest, err.Error())
@@ -586,7 +595,82 @@ func (s *Server) embeddings(response http.ResponseWriter, request *http.Request)
 		s.writeError(response, http.StatusBadGateway, err.Error())
 		return
 	}
-	s.reportUsage(request, selectedClient.ProviderName(), envelope.Model, usage.ParseJSON(responseBody), "completed", upstreamDuration, upstream.Attempts, selectedIndex > 0)
+	s.reportUsage(request, selectedClient.ProviderName(), envelope.Model, usage.ParseJSON(responseBody), upstreamDuration, upstream.Attempts, selectedIndex > 0)
+	copyHeaders(response.Header(), upstream.Header)
+	response.WriteHeader(upstream.StatusCode)
+	_, _ = response.Write(responseBody)
+}
+
+func (s *Server) systemOne(response http.ResponseWriter, request *http.Request) {
+	s.activeSystemOne.Add(1)
+	defer s.activeSystemOne.Add(-1)
+	request.Body = http.MaxBytesReader(response, request.Body, s.config.Server.MaxBodyBytes)
+	body, err := io.ReadAll(request.Body)
+	if err != nil {
+		s.limitRejections.Add(1)
+		s.writeError(response, http.StatusRequestEntityTooLarge, "request body is too large or unreadable")
+		return
+	}
+	envelope, err := contract.DecodeSystemOneRequest(body)
+	if err != nil {
+		s.writeError(response, http.StatusBadRequest, err.Error())
+		return
+	}
+	selectionStarted := time.Now()
+	client, err := s.systemOneClientFor(envelope.Model)
+	s.recordDuration(&s.selectionMs, time.Since(selectionStarted))
+	if err != nil {
+		s.writeError(response, http.StatusBadRequest, err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(request.Context(), s.config.Server.RequestTimeout)
+	defer cancel()
+	select {
+	case s.systemOneSemaphore <- struct{}{}:
+		defer func() { <-s.systemOneSemaphore }()
+	case <-ctx.Done():
+		s.cancellations.Add(1)
+		s.limitRejections.Add(1)
+		s.writeError(response, http.StatusRequestTimeout, "request canceled")
+		return
+	}
+	ctx = provider.WithRequestID(ctx, request.Header.Get("X-Request-ID"))
+	upstreamStarted := time.Now()
+	upstream, err := client.SystemOne(ctx, body)
+	upstreamDuration := time.Since(upstreamStarted)
+	s.recordDuration(&s.upstreamMs, upstreamDuration)
+	s.upstreamHistogram.observe(upstreamDuration)
+	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			s.cancellations.Add(1)
+		}
+		s.providerErrors.Add(1)
+		s.writeError(response, http.StatusBadGateway, "typed provider request failed")
+		return
+	}
+	defer func() { _ = upstream.Body.Close() }()
+	s.recordDuration(&s.connectionMs, upstream.ConnectionDuration)
+	s.recordDuration(&s.firstResponseMs, upstream.FirstResponseDuration)
+	s.recordRouteMetric(client.ProviderName(), envelope.Model, upstream.StatusCode, upstream.Attempts)
+	if upstream.StatusCode >= http.StatusBadRequest {
+		s.providerErrors.Add(1)
+		_, _ = readBounded(upstream.Body, s.config.Server.MaxResponseBytes)
+		copyHeaders(response.Header(), upstream.Header)
+		s.writeError(response, upstream.StatusCode, "typed provider request failed")
+		return
+	}
+	responseBody, ok := readBounded(upstream.Body, s.config.Server.MaxResponseBytes)
+	if !ok {
+		s.writeError(response, http.StatusBadGateway, "upstream response exceeded configured limit")
+		return
+	}
+	validated, err := contract.ValidateSystemOneResponse(envelope, responseBody)
+	if err != nil {
+		s.providerErrors.Add(1)
+		s.writeError(response, http.StatusBadGateway, "invalid typed provider response")
+		return
+	}
+	s.reportUsage(request, client.ProviderName(), envelope.Model, contract.SystemOneUsageTokens(validated), upstreamDuration, upstream.Attempts, false)
 	copyHeaders(response.Header(), upstream.Header)
 	response.WriteHeader(upstream.StatusCode)
 	_, _ = response.Write(responseBody)
@@ -891,15 +975,21 @@ func normalizeEmbeddingResponse(requestBody, responseBody []byte) ([]byte, error
 }
 
 func (s *Server) clientsFor(model string) ([]provider.ClientAPI, error) {
+	return s.clientsForCapability(model, "", true)
+}
+
+func (s *Server) clientsForCapability(model, capability string, allowFallback bool) ([]provider.ClientAPI, error) {
 	providerName, ok := s.routes.ProviderFor(model)
 	if !ok {
 		return nil, fmt.Errorf("no provider route configured for model %q", model)
 	}
 	providerNames := []string{providerName}
-	for _, route := range s.config.ModelList {
-		if route.ModelName == model {
-			providerNames = append(providerNames, route.Fallbacks...)
-			break
+	if allowFallback {
+		for _, route := range s.config.ModelList {
+			if route.ModelName == model {
+				providerNames = append(providerNames, route.Fallbacks...)
+				break
+			}
 		}
 	}
 	clients := make([]provider.ClientAPI, 0, len(providerNames))
@@ -908,6 +998,12 @@ func (s *Server) clientsFor(model string) ([]provider.ClientAPI, error) {
 		client, exists := s.providers[name]
 		if !exists {
 			continue
+		}
+		if capability != "" {
+			providerConfig, configured := s.config.Providers[name]
+			if !configured || !config.Supports(providerConfig.Capabilities, capability) {
+				continue
+			}
 		}
 		if primary == nil {
 			primary = client
@@ -919,7 +1015,10 @@ func (s *Server) clientsFor(model string) ([]provider.ClientAPI, error) {
 	}
 	if len(clients) == 0 {
 		if primary == nil {
-			return nil, fmt.Errorf("no provider route configured for model %q", model)
+			if capability == "" {
+				return nil, fmt.Errorf("no provider route configured for model %q", model)
+			}
+			return nil, fmt.Errorf("no provider route for model %q supports %s", model, capability)
 		}
 		// A cooldown must not make the request impossible when there is no
 		// alternate route; the upstream error remains visible to the caller.
@@ -934,6 +1033,26 @@ func (s *Server) clientFor(model string) (provider.ClientAPI, error) {
 		return nil, err
 	}
 	return clients[0], nil
+}
+
+func (s *Server) systemOneClientFor(model string) (provider.SystemOneClientAPI, error) {
+	providerName, ok := s.routes.ProviderFor(model)
+	if !ok {
+		return nil, fmt.Errorf("no provider route configured for model %q", model)
+	}
+	providerConfig, ok := s.config.Providers[providerName]
+	if !ok || !config.Supports(providerConfig.Capabilities, "systemone") {
+		return nil, fmt.Errorf("provider route for model %q does not support systemOne", model)
+	}
+	client, ok := s.providers[providerName]
+	if !ok {
+		return nil, fmt.Errorf("no provider route configured for model %q", model)
+	}
+	typedClient, ok := client.(provider.SystemOneClientAPI)
+	if !ok {
+		return nil, fmt.Errorf("provider route for model %q does not support systemOne", model)
+	}
+	return typedClient, nil
 }
 
 func retryableUpstreamStatus(status int) bool {
@@ -969,7 +1088,6 @@ func (s *Server) reportUsage(
 	providerName string,
 	model string,
 	tokens usage.Tokens,
-	status string,
 	duration time.Duration,
 	attempts int,
 	fallbackUsed bool,
@@ -989,7 +1107,7 @@ func (s *Server) reportUsage(
 		OutputTokens:  tokens.Output,
 		TotalTokens:   tokens.Total,
 		EstimatedCost: cost,
-		Status:        status,
+		Status:        "completed",
 		DurationMs:    duration.Milliseconds(),
 		AttemptCount:  attempts,
 		FallbackUsed:  fallbackUsed,

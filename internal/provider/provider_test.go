@@ -7,9 +7,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (function roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
+	return function(request)
+}
 
 func TestOllamaClientMapsAliasesAndDisablesThinking(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -144,6 +151,106 @@ func TestClientRetriesEmbeddingResponse(t *testing.T) {
 	defer func() { _ = result.Body.Close() }()
 	if attempts != 2 || result.StatusCode != http.StatusOK {
 		t.Fatalf("attempts=%d status=%d", attempts, result.StatusCode)
+	}
+}
+
+func TestSystemOneForwardsTypedRequestWithoutRetry(t *testing.T) {
+	attempts := 0
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		attempts++
+		if request.URL.Path != "/v1/systemone" {
+			t.Fatalf("path = %q", request.URL.Path)
+		}
+		if request.Header.Get("Authorization") != "Bearer secret" {
+			t.Fatalf("authorization = %q", request.Header.Get("Authorization"))
+		}
+		if request.Header.Get("X-Request-ID") != "typed-request" {
+			t.Fatalf("request id = %q", request.Header.Get("X-Request-ID"))
+		}
+		var body map[string]any
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if body["model"] != "upstream-jev" {
+			t.Fatalf("model = %v", body["model"])
+		}
+		_, _ = response.Write([]byte(`{"model":"upstream-jev","answers":{"kind":{"type":"choice","choice":"entity","confidence":1,"probabilities":{"entity":1}}},"usage":{"input_tokens":2,"output_tokens":1}}`))
+	}))
+	defer server.Close()
+
+	client := NewClient("typesafe", server.URL+"/v1", "secret", server.Client())
+	client.ModelAliases = map[string]string{"jev-latest": "upstream-jev"}
+	ctx := WithRequestID(context.Background(), "typed-request")
+	result, err := client.SystemOne(ctx, []byte(`{"model":"jev-latest","state":null,"questions":{"kind":{"type":"choice","criteria":{"entity":null}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = result.Body.Close() }()
+	if attempts != 1 || result.Attempts != 1 || result.StatusCode != http.StatusOK {
+		t.Fatalf("attempts=%d response_attempts=%d status=%d", attempts, result.Attempts, result.StatusCode)
+	}
+}
+
+func TestSystemOneDoesNotReplayAmbiguousFailure(t *testing.T) {
+	var attempts atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		attempts.Add(1)
+		hijack, ok := response.(http.Hijacker)
+		if !ok {
+			t.Fatal("test server does not support hijacking")
+		}
+		connection, _, err := hijack.Hijack()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = connection.Close()
+	}))
+	defer server.Close()
+
+	client := Client{Name: "typesafe", BaseURL: server.URL, APIKey: "secret", HTTPClient: server.Client()}
+	if _, err := client.SystemOne(context.Background(), []byte(`{"model":"jev-test","state":null,"questions":{"x":{"type":"noul"}}}`)); err == nil {
+		t.Fatal("expected transport failure")
+	}
+	if attempts.Load() != 1 {
+		t.Fatalf("attempts=%d", attempts.Load())
+	}
+}
+
+func TestSystemOneHonorsCancellationAndTimeoutWithoutRetry(t *testing.T) {
+	var attempts atomic.Int64
+	started := make(chan struct{})
+	client := NewClient("typesafe", "https://provider.example/v1", "secret", &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		if attempts.Add(1) == 1 {
+			close(started)
+		}
+		<-request.Context().Done()
+		return nil, request.Context().Err()
+	})})
+	body := []byte(`{"model":"jev-test","state":null,"questions":{"x":{"type":"noul"}}}`)
+
+	canceled, cancel := context.WithCancel(context.Background())
+	canceledResult := make(chan error, 1)
+	go func() {
+		_, err := client.SystemOne(canceled, body)
+		canceledResult <- err
+	}()
+	<-started
+	cancel()
+	if err := <-canceledResult; err == nil {
+		t.Fatal("expected cancellation error")
+	}
+	if attempts.Load() != 1 {
+		t.Fatalf("canceled request made %d upstream attempts", attempts.Load())
+	}
+
+	beforeTimeout := attempts.Load()
+	timedOut, cancel := context.WithTimeout(context.Background(), 25*time.Millisecond)
+	defer cancel()
+	if _, err := client.SystemOne(timedOut, body); err == nil {
+		t.Fatal("expected timeout error")
+	}
+	if attempts.Load()-beforeTimeout != 1 {
+		t.Fatalf("timed out request made %d upstream attempts", attempts.Load()-beforeTimeout)
 	}
 }
 

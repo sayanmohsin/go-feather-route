@@ -15,6 +15,13 @@ func TestParseSSEUsesFinalUsageEvent(t *testing.T) {
 	}
 }
 
+func TestParseJSONAcceptsTypedDecisionUsage(t *testing.T) {
+	got := ParseJSON([]byte(`{"usage":{"input_tokens":12,"output_tokens":5}}`))
+	if got.Input != 12 || got.Output != 5 || got.Total != 17 {
+		t.Fatalf("tokens=%+v", got)
+	}
+}
+
 func TestReporterSendsOnlyNormalizedEvent(t *testing.T) {
 	called := make(chan Event, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {

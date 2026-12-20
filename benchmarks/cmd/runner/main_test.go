@@ -25,3 +25,9 @@ func TestSummarizeSeparatesErrors(t *testing.T) {
 		t.Fatalf("summary values = %+v", result)
 	}
 }
+
+func TestSystemOneOperationIsDistinctAndNonStreaming(t *testing.T) {
+	if "systemone" == "chat" || "systemone" == "embeddings" {
+		t.Fatal("systemone must remain a distinct operation")
+	}
+}

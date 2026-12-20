@@ -104,6 +104,26 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '413': { description: Request body is too large. }
         '502': { description: Provider request failed. }
+  /v1/systemone:
+    post:
+      operationId: createSystemOneDecision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SystemOneRequest' }
+      responses:
+        '200':
+          description: Typed decision answers and token usage.
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/SystemOneResponse' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '408': { description: Request expired or was canceled while waiting for a typed-decision slot. }
+        '413': { description: Request body is too large. }
+        '429': { description: Upstream typed provider rate limit. }
+        '502': { description: Provider request or response validation failed. }
+        '503': { description: Upstream typed provider unavailable. }
 components:
   securitySchemes:
     bearerAuth:
@@ -191,6 +211,41 @@ components:
         usage:
           type: object
           additionalProperties: { type: integer }
+    SystemOneRequest:
+      type: object
+      required: [model, state, questions]
+      properties:
+        model: { type: string, minLength: 1 }
+        state: {}
+        questions:
+          type: object
+          minProperties: 1
+          additionalProperties:
+            $ref: '#/components/schemas/SystemOneQuestion'
+      additionalProperties: true
+    SystemOneQuestion:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [choice, noul, score] }
+        instructions: {}
+        criteria: {}
+      additionalProperties: true
+    SystemOneResponse:
+      type: object
+      required: [model, answers, usage]
+      properties:
+        model: { type: string }
+        answers:
+          type: object
+          additionalProperties: { type: object }
+        usage:
+          type: object
+          required: [input_tokens, output_tokens]
+          properties:
+            input_tokens: { type: integer, minimum: 0 }
+            output_tokens: { type: integer, minimum: 0 }
+      additionalProperties: true
     ErrorResponse:
       type: object
       required: [error]

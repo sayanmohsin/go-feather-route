@@ -23,13 +23,23 @@ func ParseJSON(data []byte) Tokens {
 		Usage struct {
 			Prompt     int `json:"prompt_tokens"`
 			Completion int `json:"completion_tokens"`
+			Input      int `json:"input_tokens"`
+			Output     int `json:"output_tokens"`
 			Total      int `json:"total_tokens"`
 		} `json:"usage"`
 	}
 	if json.Unmarshal(data, &envelope) != nil {
 		return Tokens{}
 	}
-	tokens := Tokens{Input: envelope.Usage.Prompt, Output: envelope.Usage.Completion, Total: envelope.Usage.Total}
+	input := envelope.Usage.Prompt
+	if input == 0 {
+		input = envelope.Usage.Input
+	}
+	output := envelope.Usage.Completion
+	if output == 0 {
+		output = envelope.Usage.Output
+	}
+	tokens := Tokens{Input: input, Output: output, Total: envelope.Usage.Total}
 	if tokens.Total == 0 {
 		tokens.Total = tokens.Input + tokens.Output
 	}

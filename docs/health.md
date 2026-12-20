@@ -21,9 +21,10 @@ flowchart LR
 - `GET /metrics` is unauthenticated and returns a small Prometheus-compatible text response.
 
 The metrics include total requests, errors, authentication failures, active
-requests, active streams, completed and aborted streams, retry count, request
-duration, upstream duration, first-byte latency, configured model count, and
-response bytes.
+requests, active streams, active systemOne requests, completed and aborted
+streams, retry count, request duration, upstream duration, first-byte latency,
+configured model count, and response bytes. Typed upstream requests use the
+same provider/model route metrics as chat and embeddings.
 
 Health endpoints do not make paid provider calls. Readiness confirms local
 configuration only; provider availability should be monitored with a bounded

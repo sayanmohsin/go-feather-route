@@ -72,7 +72,7 @@ go test -run '^$' -bench=. -benchmem -benchtime=1s -count=1 ./internal/router
 
 Environment: macOS arm64, Apple M1 Max, Go 1.27.0, in-process deterministic
 fake provider. Go 1.27.0 is retained here because this is historical baseline
-evidence; current development and Docker builds use Go 1.27.1. These numbers
+evidence; current development and Docker builds use Go 1.27.5. These numbers
 measure gateway code paths, not network or model latency.
 
 | Benchmark | ns/op | B/op | allocs/op |

@@ -19,6 +19,9 @@ identifiers at the provider boundary, so clients keep stable names while
 Ollama can use names such as `qwen3:4b` and `nomic-embed-text`. Provider base
 URLs and credentials are loaded from the typed configuration system.
 
-Non-streaming requests use one bounded retry for transient transport, 5xx, and
-429 responses. Streaming requests are not retried after the upstream stream has
-started. All upstream work inherits the request context and gateway timeout.
+Non-streaming chat and embedding requests can retry once per provider after a
+429 or 5xx response, then advance through configured fallbacks if the response
+remains retryable. Ambiguous transport failures are not retried. Streaming chat
+does not retry the same provider, but can use a fallback after a retryable
+status before forwarding begins. Typed systemOne requests do not retry or use
+fallbacks. All upstream work inherits the request context and gateway timeout.

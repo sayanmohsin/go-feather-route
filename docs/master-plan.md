@@ -52,10 +52,9 @@ metrics endpoints, shared HTTP transport, independent embedding concurrency,
 and a stream watchdog. These are implementation facts, not complete parity.
 
 Existing tests and documentation need reconciliation before further performance
-claims. For example, the gap matrix describes transport-error retries while
-the provider code intentionally avoids replaying ambiguous POST failures.
-Model alias-to-provider selection must also be distinguished from rewriting
-an alias to an upstream model identifier.
+claims. Ambiguous POST transport failures are not replayed. Model
+alias-to-provider selection must also be distinguished from rewriting an alias
+to an upstream model identifier.
 
 Prior short canary and microbenchmark results are historical evidence only.
 The previous Docker comparison timed out retrieving its builder image, so it
@@ -72,7 +71,7 @@ Use these supporting documents, but resolve conflicts against source and tests:
 
 ## Architecture and engineering principles
 
-The supported development and build toolchain is Go 1.27.1, pinned by
+The supported development and build toolchain is Go 1.27.5, pinned by
 `go.mod` and the Docker builder image. Historical benchmark documents retain
 the toolchain version used for their measurements.
 

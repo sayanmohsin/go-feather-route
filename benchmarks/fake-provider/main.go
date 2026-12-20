@@ -20,6 +20,12 @@ type embeddingRequest struct {
 	Input json.RawMessage `json:"input"`
 }
 
+type systemOneRequest struct {
+	Model     string                     `json:"model"`
+	State     json.RawMessage            `json:"state"`
+	Questions map[string]json.RawMessage `json:"questions"`
+}
+
 func main() {
 	port := os.Getenv("FAKE_PROVIDER_PORT")
 	if port == "" {
@@ -81,6 +87,16 @@ func handler(delay time.Duration) http.Handler {
 			"model":  "benchmark-model",
 			"usage":  map[string]int{"prompt_tokens": count * 4, "total_tokens": count * 4},
 		})
+	})
+	mux.HandleFunc("POST /v1/systemone", func(response http.ResponseWriter, request *http.Request) {
+		defer func() { _ = request.Body.Close() }()
+		var input systemOneRequest
+		if err := json.NewDecoder(io.LimitReader(request.Body, 1<<20)).Decode(&input); err != nil || input.Model == "" || len(input.Questions) == 0 || !json.Valid(input.State) {
+			http.Error(response, "invalid systemOne request", http.StatusBadRequest)
+			return
+		}
+		response.Header().Set("Content-Type", "application/json")
+		_, _ = response.Write([]byte(`{"model":"benchmark-model","answers":{"entity_type":{"type":"choice","choice":"entity","confidence":0.95,"probabilities":{"entity":0.95,"event":0.05}},"sensitive":{"type":"noul","noul":0.02},"quality":{"type":"score","score":0.9,"confidence":0.91,"legend":{"0":"low","1":"high"},"probabilities":{"0":0.1,"1":0.9}}},"usage":{"input_tokens":24,"output_tokens":6}}`))
 	})
 	return mux
 }

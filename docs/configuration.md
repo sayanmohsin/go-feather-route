@@ -66,10 +66,18 @@ gateway does not require Open Envault.
 `fallbacks` is an ordered list of provider names. A retryable upstream response
 (429 or 5xx) can advance to the next available provider; ambiguous transport
 failures are never replayed. Providers that repeatedly fail enter a short
-cooldown. Pricing values are USD per million tokens and are used only when the
-upstream does not provide cost metadata.
+cooldown. Pricing values are USD per million tokens and are used to estimate
+the cost in optional usage events from the reported token counts.
+
+`server.max_concurrent_systemone` bounds typed decision requests separately
+from chat, embeddings, and streaming. It defaults to `2` and can be overridden
+with `GOFEATHERROUTE_MAX_CONCURRENT_SYSTEMONE`. Providers must explicitly list
+`systemone` in `capabilities`; typed requests never use model fallbacks.
 
 Optional sanitized usage delivery is configured with `usage.endpoint`,
 `usage.api_key_env`, and `usage.timeout`. Usage events contain request and
-routing metadata, token counts, timing, status, and cost only; prompts,
-responses, and credentials are never reported.
+routing and supplied correlation metadata, token counts, timing, status, and
+estimated cost; prompts, responses, and credentials are not included. Delivery
+is asynchronous and best-effort: a missing endpoint or key, timeout, failure,
+or shutdown can prevent delivery. Consumers must not treat it as durable
+accounting or assume the gateway retries failed deliveries.

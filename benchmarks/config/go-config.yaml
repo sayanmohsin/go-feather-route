@@ -10,6 +10,7 @@ providers:
   fake:
     base_url: http://fake-provider:8080/v1
     api_key_env: FAKE_API_KEY
+    capabilities: [systemone]
     models: [benchmark-model]
 routes:
   benchmark-model: fake
