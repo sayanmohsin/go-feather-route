@@ -60,19 +60,28 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 26
       - name: Run Nice Code changed-file review
         run: make -s nice-code NICE_CODE_FLAGS="--format sarif" > nice-code.sarif
-      - name: Upload Nice Code report
+      - name: Check Nice Code report
+        id: nice-code-report
         if: always()
+        run: |
+          if test -s nice-code.sarif && node -e 'JSON.parse(require("fs").readFileSync("nice-code.sarif", "utf8"))'; then
+            echo "valid=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload Nice Code report
+        if: always() && steps.nice-code-report.outputs.valid == 'true'
         uses: github/codeql-action/upload-sarif@v4
         continue-on-error: true
         with:
           sarif_file: nice-code.sarif
       - name: Publish Nice Code report artifact
-        if: always()
+        if: always() && steps.nice-code-report.outputs.valid == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: nice-code-report
