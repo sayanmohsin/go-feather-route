@@ -1,12 +1,12 @@
 ---
 layout: home
-title: Go Feather Route — fast model routing in Go
-description: A fast, featherweight, OpenAI-compatible model-routing gateway written in Go.
+title: Go Feather Route — a small model gateway in Go
+description: Route supported chat and embeddings requests through a small, self-hosted OpenAI-compatible gateway.
 
 hero:
   name: Go Feather Route
   text: Route models. Keep the footprint small.
-  tagline: A focused OpenAI-compatible gateway for model APIs, private provider boundaries, and streaming workloads.
+  tagline: One self-hosted endpoint for supported chat, embeddings, and streaming requests. Keep provider credentials on the server and route models through configuration.
   actions:
     - theme: brand
       text: Start routing →
@@ -23,50 +23,29 @@ hero:
 
 features:
   - icon: ⚡
-    title: Standalone deployment
-    details: A static Go binary with a narrow dependency surface and no database, queue, or dashboard required.
+    title: One small service
+    details: Run a static Go binary without a database, queue, or dashboard.
   - icon: ◌
-    title: Small footprint
-    details: Bounded bodies, concurrency, timeouts, and memory-conscious container packaging for small hosts.
+    title: Bounded work
+    details: Set request limits, timeouts, and separate concurrency caps for chat, embeddings, and streams.
   - icon: ≋
-    title: Streaming first
-    details: Forward Server-Sent Events promptly and cancel upstream work when clients disconnect.
+    title: Stream responses
+    details: Forward server-sent events and cancel upstream work when clients disconnect.
   - icon: ⇄
-    title: OpenAI compatible
-    details: Route supported chat and embeddings requests to OpenAI-compatible provider endpoints.
-  - icon: ◈
-    title: Typed decisions
-    details: Opt into bounded systemOne choice, noul, and score decisions without exposing provider credentials.
-  - icon: ▣
-    title: Provider isolation
-    details: Provider credentials stay server-side behind one private gateway boundary.
-  - icon: ◈
-    title: Thingd boundary
-    details: Planned data-aware capabilities through Thingd MCP without embedding Thingd in the router.
-  - icon: ⌁
-    title: Safe diagnostics
-    details: Optional loopback-only runtime profiles for investigating streams, cancellations, and goroutine leaks.
+    title: Supported API surface
+    details: Route Chat Completions and embeddings with model discovery; other OpenAI APIs are not implied.
 ---
 
 <div class="benchmark-note">
-  <strong>Reference performance:</strong> the benchmark harness reports latency,
-  throughput, CPU, memory, I/O, process count, cgroup peaks, and OOM state
-  where the host exposes those measurements. See the benchmark guide for the
-  measurement environment and interpretation rules.
+  <strong>Compatibility:</strong> the current surface covers chat completions,
+  embeddings, model discovery, and server-sent events. Provider behavior still
+  varies; review the <a href="./litellm-compatibility">compatibility contract</a>
+  and <a href="./compatibility-gaps">known gaps</a> before switching an integration.
 </div>
 
-An exploratory Thingd Cloud canary returned 10/10 successful chat requests
-through both Go Feather Route and LiteLLM. Its small sample and different
-provider response times do not establish a performance advantage. Embeddings
-and comparable resource usage remain qualification work; see the [full canary
-results](benchmarks.md#thingd-cloud-canary).
-
-<div class="metric-grid">
-  <div class="metric-card"><div class="label">Gateway idle RSS</div><div class="value">~4.5 MiB</div><div class="note">Historical container sample</div></div>
-  <div class="metric-card"><div class="label">Proxy p50</div><div class="value">0.64 ms</div><div class="note">Historical sample: 16 requests / concurrency 4</div></div>
-  <div class="metric-card"><div class="label">Gateway image</div><div class="value">8.7 MB</div><div class="note">Historical static arm64 image</div></div>
-  <div class="metric-card"><div class="label">Streaming</div><div class="value">SSE</div><div class="note">Forwarded without full buffering</div></div>
-</div>
+The gateway also has an opt-in typed `POST /v1/systemone` extension for bounded
+choice, noul, and score decisions. It is a separate contract, not part of the
+OpenAI-compatible surface; see the [typed provider guide](providers.md#typed-systemone-providers).
 
 ## How a request moves
 
@@ -80,15 +59,22 @@ flowchart LR
     response --> client
 ```
 
-## Choose a starting path
+## Choose your next step
 
 <div class="path-grid">
-  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/getting-started"><h3>Start routing</h3><p>Configure one provider and send an OpenAI-compatible request.</p></a>
-  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/docker"><h3>Deploy with Docker</h3><p>Use the non-root multi-architecture image with runtime-injected secrets.</p></a>
-  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/benchmarks"><h3>Measure the gateway</h3><p>Compare routing overhead and resource use with the pinned LiteLLM reference image.</p></a>
-  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/providers"><h3>Route typed decisions</h3><p>Enable systemOne explicitly for bounded choice, noul, and score provider decisions.</p></a>
-  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/health"><h3>Inspect runtime health</h3><p>Check readiness, metrics, and opt-in loopback diagnostics for stalled streams.</p></a>
-  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/thingd-mcp"><h3>Plan a Thingd boundary</h3><p>Keep the router standalone while defining a separate MCP capability boundary.</p></a>
+  <a class="path-card" href="./getting-started"><h3>Run it locally</h3><p>Start the gateway with one provider key, then verify health and model access.</p></a>
+  <a class="path-card" href="./docker"><h3>Deploy with Docker</h3><p>Run the non-root image and inject provider credentials when the container starts.</p></a>
+  <a class="path-card" href="./configuration"><h3>Configure model routes</h3><p>Map client-facing model names to provider models and set fallback behavior.</p></a>
+  <a class="path-card" href="./authentication"><h3>Protect the endpoint</h3><p>Set the gateway bearer token and review the authentication boundary.</p></a>
+  <a class="path-card" href="./benchmarks"><h3>Review benchmark evidence</h3><p>See the exact workload and platform limits behind the reference measurements.</p></a>
+  <a class="path-card" href="./troubleshooting"><h3>Troubleshoot a run</h3><p>Check common configuration, connection, readiness, and provider errors.</p></a>
+</div>
+
+<div class="benchmark-note">
+  <strong>Performance evidence:</strong> reference measurements are workload- and
+  platform-specific, not production guarantees. Read the
+  <a href="./benchmarks">benchmark methodology and results</a> before using them
+  to size a deployment.
 </div>
 
 ## Long-term direction
@@ -109,7 +95,7 @@ flowchart TB
     gateway -. planned, separate .-> thingd[Thingd MCP data capabilities]
 ```
 
-## Start in one command
+## Start with Docker
 
 <pre class="terminal-panel"><code>docker run --rm -p 4000:4000 \
   -e GOFEATHERROUTE_API_KEY=gateway-key \

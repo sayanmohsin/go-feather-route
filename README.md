@@ -6,18 +6,43 @@
 [![Go](https://img.shields.io/badge/go-1.27.5-00ADD8.svg)](https://go.dev/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-00ADD8.svg)](LICENSE)
 
-## A fast, featherweight, OpenAI-compatible model-routing gateway written in Go
+## A small, self-hosted OpenAI-compatible model gateway written in Go
 
 Go Feather Route is a small Go 1.27.5 gateway for routing chat and embeddings
 requests to OpenAI-compatible provider endpoints. It gives applications one
 authenticated boundary for provider credentials, model aliases, request
 limits, retries, timeouts, and streaming responses.
 
-It is designed for small VMs, edge services, homelabs, containers, and teams
-that want a focused, standard-library-oriented routing layer without a
-database, queue, dashboard, or large platform runtime.
+Run one service on a VM, edge host, homelab, or container. The core gateway
+needs no database, queue, dashboard, or separate platform runtime.
 
 [Documentation](https://sayanmohsin.github.io/go-feather-route/) · [API reference](docs/api.md) · [Benchmarks](docs/benchmarks.md) · [Docker Hub](https://hub.docker.com/r/sayanmohsin/go-feather-route)
+
+New here? Start with the [getting-started guide](docs/getting-started.md), or
+use the quickstart here. Check the [compatibility contract](docs/litellm-compatibility.md)
+and [known gaps](docs/compatibility-gaps.md) before moving an existing integration.
+
+## Quickstart
+
+Prerequisites: Go 1.27.5 and an OpenAI API key.
+
+```bash
+export GOFEATHERROUTE_API_KEY=gateway-key
+export OPENAI_API_KEY=your-key
+go run ./cmd/go-feather-route
+```
+
+The gateway listens on `127.0.0.1:4000`. Verify that it is ready and serving
+configured models:
+
+```bash
+curl http://127.0.0.1:4000/health/liveliness
+curl -H 'Authorization: Bearer gateway-key' http://127.0.0.1:4000/v1/models
+```
+
+The gateway reads process environment variables and does not load `.env` files
+automatically. See [environment configuration](docs/environment.md) for all
+settings and [Docker deployment](docs/docker.md) for container setup.
 
 ## Capabilities
 
@@ -44,6 +69,16 @@ provider and request shape; other OpenAI APIs and complete LiteLLM parity are
 not implied. Check the [compatibility contract](docs/litellm-compatibility.md)
 and [known gaps](docs/compatibility-gaps.md) before migrating an integration.
 
+| Request | Current support |
+| --- | --- |
+| Chat Completions | JSON responses and Server-Sent Events streaming |
+| Embeddings | OpenAI-compatible request and response forwarding |
+| Model discovery | Configured model names through `GET /v1/models` |
+| Other OpenAI APIs | Not currently implied or advertised |
+
+Provider-specific behavior can differ. Use the API and compatibility guides to
+check the request shapes and guarantees your application depends on.
+
 ## Architecture
 
 ```mermaid
@@ -63,29 +98,9 @@ not replay ambiguous requests or use provider fallbacks. See the
 [typed provider guide](docs/providers.md#typed-systemone-providers) and
 [API contract](docs/api.md#post-v1systemone).
 
-## Quickstart
+## Send requests locally
 
-Prerequisites: Go 1.27.5 and provider credentials.
-
-```bash
-export GOFEATHERROUTE_API_KEY=gateway-key
-export OPENAI_API_KEY=your-key
-go run ./cmd/go-feather-route
-```
-
-The gateway reads environment variables from the process; it does not load
-`.env` files automatically. See [environment configuration](docs/environment.md)
-for the available settings and secret injection options.
-
-Check health and models:
-
-```bash
-curl http://127.0.0.1:4000/health/liveliness
-curl -H 'Authorization: Bearer gateway-key' \
-  http://127.0.0.1:4000/v1/models
-```
-
-Send a chat request:
+After starting the gateway with the quickstart above, send a chat request:
 
 ```bash
 curl http://127.0.0.1:4000/v1/chat/completions \

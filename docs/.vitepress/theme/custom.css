@@ -28,8 +28,31 @@ body {
 }
 
 .VPHero {
-  padding-top: 96px !important;
-  padding-bottom: 64px !important;
+  padding-top: clamp(48px, 6vw, 80px) !important;
+  padding-bottom: clamp(40px, 5vw, 64px) !important;
+}
+
+.VPHero .name {
+  font-size: clamp(2.5rem, 4vw, 3.75rem);
+  line-height: 1.05;
+}
+
+.VPHero .text {
+  font-size: clamp(2.75rem, 5.2vw, 5rem);
+  line-height: 1.04;
+  max-width: 13ch;
+}
+
+.VPHero .actions .VPButton.alt {
+  background: var(--vp-c-bg-soft);
+  border: 1px solid var(--vp-c-divider);
+  color: var(--vp-c-text-1);
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.VPHero .actions .VPButton.alt:hover {
+  background: var(--vp-c-bg-elv);
+  border-color: var(--vp-c-brand-2);
 }
 
 .VPHero .name,
@@ -39,7 +62,9 @@ body {
 }
 
 .VPHero .tagline {
-  max-width: 680px;
+  max-width: 640px;
+  font-size: clamp(1.1rem, 1.7vw, 1.5rem);
+  line-height: 1.5;
 }
 
 .VPHero .actions .VPButton.brand {
@@ -47,8 +72,6 @@ body {
   font-weight: 750;
 }
 
-.speed-grid,
-.metric-grid,
 .path-grid {
   display: grid;
   gap: 16px;
@@ -56,20 +79,10 @@ body {
   max-width: 1120px;
 }
 
-.speed-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.metric-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
 .path-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.speed-card,
-.metric-card,
 .path-card {
   border: 1px solid var(--vp-c-divider);
   border-radius: 16px;
@@ -78,52 +91,21 @@ body {
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.18);
 }
 
-.speed-card:hover,
 .path-card:hover {
   border-color: rgba(125, 249, 210, 0.42);
   transform: translateY(-2px);
   transition: border-color 160ms ease, transform 160ms ease;
 }
 
-.speed-card .icon {
-  color: var(--vp-c-brand-1);
-  font: 700 24px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-
-.speed-card h3,
 .path-card h3 {
   margin: 14px 0 8px;
   color: var(--vp-c-text-1);
 }
 
-.speed-card p,
 .path-card p {
   color: var(--vp-c-text-2);
   font-size: 14px;
   line-height: 1.65;
-}
-
-.metric-card {
-  padding: 18px;
-}
-
-.metric-card .label {
-  color: var(--vp-c-text-3);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.metric-card .value {
-  color: var(--vp-c-brand-1);
-  font: 700 clamp(24px, 4vw, 38px)/1.1 ui-monospace, SFMono-Regular, Menlo, monospace;
-  margin-top: 10px;
-}
-
-.metric-card .note {
-  color: var(--vp-c-text-3);
-  font-size: 12px;
-  margin-top: 8px;
 }
 
 .benchmark-note {
@@ -147,20 +129,26 @@ body {
 }
 
 @media (max-width: 800px) {
-  .speed-grid,
-  .metric-grid,
   .path-grid {
     grid-template-columns: 1fr;
   }
 
   .VPHero {
-    padding-top: 64px !important;
+    padding-top: 48px !important;
+  }
+
+  .VPHero .text {
+    max-width: 12ch;
+  }
+
+  .VPHero .actions {
+    gap: 10px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .speed-card:hover,
-  .path-card:hover {
+  .path-card:hover,
+  .VPHero .actions .VPButton.alt {
     transform: none;
     transition: none;
   }
