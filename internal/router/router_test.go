@@ -135,6 +135,146 @@ func TestSystemOneProxiesValidatedTypedRequest(t *testing.T) {
 	}
 }
 
+func TestStructuredDecisionValidatesOutputAndReportsModeProvider(t *testing.T) {
+	provider := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/v1/chat/completions" {
+			t.Fatalf("provider path = %q", request.URL.Path)
+		}
+		body, err := io.ReadAll(request.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(body), `"type":"json_schema"`) || !strings.Contains(string(body), `"strict":true`) {
+			t.Fatalf("request did not require structured output: %s", body)
+		}
+		response.Header().Set("Content-Type", "application/json")
+		_, _ = response.Write([]byte(`{"model":"provider-model","choices":[{"message":{"content":"{\"allowed\":true}"}}],"usage":{"prompt_tokens":4,"completion_tokens":2,"total_tokens":6}}`))
+	}))
+	defer provider.Close()
+
+	cfg := config.Config{
+		Server: config.ServerConfig{RequestTimeout: time.Second, MaxBodyBytes: 4096, MaxResponseBytes: 4096, MaxConcurrentSystemOne: 1},
+		Auth:   config.AuthConfig{APIKey: "gateway-secret"},
+		Providers: map[string]config.ProviderConfig{
+			"chat-model": {BaseURL: provider.URL + "/v1", APIKey: "provider-secret", Capabilities: []string{"structured"}},
+		},
+		Routes: map[string]string{"test-model": "chat-model"},
+	}
+	server := httptest.NewServer(NewServer(cfg, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler())
+	defer server.Close()
+
+	request, err := http.NewRequest(http.MethodPost, server.URL+"/v1/decisions", strings.NewReader(`{"mode":"structured","model":"test-model","input":{"task":"classify"},"schema":{"type":"object","required":["allowed"],"properties":{"allowed":{"type":"boolean"}},"additionalProperties":false}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer gateway-secret")
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := response.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusOK || !strings.Contains(string(body), `"mode":"structured"`) || !strings.Contains(string(body), `"provider":"chat-model"`) || !strings.Contains(string(body), `"result":{"allowed":true}`) {
+		t.Fatalf("status=%d body=%s", response.StatusCode, body)
+	}
+}
+
+func TestStructuredDecisionUsesCombinedActiveDecisionCounter(t *testing.T) {
+	providerEntered := make(chan struct{}, 1)
+	providerRelease := make(chan struct{})
+	provider := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		providerEntered <- struct{}{}
+		<-providerRelease
+		_, _ = response.Write([]byte(`{"choices":[{"message":{"content":"{\"ok\":true}"}}]}`))
+	}))
+	defer provider.Close()
+
+	server := NewServer(config.Config{
+		Server: config.ServerConfig{RequestTimeout: time.Second, MaxBodyBytes: 4096, MaxResponseBytes: 4096},
+		Providers: map[string]config.ProviderConfig{
+			"structured": {BaseURL: provider.URL + "/v1", APIKey: "provider-secret", Capabilities: []string{"structured"}},
+		},
+		Routes: map[string]string{"test-model": "structured"},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	requestDone := make(chan int, 1)
+	go func() {
+		request := httptest.NewRequest(http.MethodPost, "/v1/decisions", strings.NewReader(`{"mode":"structured","model":"test-model","input":{},"schema":{"type":"object","properties":{"ok":{"type":"boolean"}}}}`))
+		response := httptest.NewRecorder()
+		server.Handler().ServeHTTP(response, request)
+		requestDone <- response.Code
+	}()
+
+	select {
+	case <-providerEntered:
+	case <-time.After(time.Second):
+		close(providerRelease)
+		t.Fatal("structured decision did not reach provider")
+	}
+	if got := server.activeDecisions.Load(); got != 1 {
+		t.Fatalf("active decisions = %d, want 1", got)
+	}
+	if got := server.activeSystemOne.Load(); got != 0 {
+		t.Fatalf("active native System One requests = %d, want 0", got)
+	}
+	close(providerRelease)
+	if status := <-requestDone; status != http.StatusOK {
+		t.Fatalf("structured decision status = %d", status)
+	}
+}
+
+func TestStructuredDecisionRejectsUnsupportedProviderAndInvalidOutput(t *testing.T) {
+	provider := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		_, _ = response.Write([]byte(`{"choices":[{"message":{"content":"{\"allowed\":\"yes\"}"}}]}`))
+	}))
+	defer provider.Close()
+	cfg := config.Config{
+		Server: config.ServerConfig{RequestTimeout: time.Second, MaxBodyBytes: 4096, MaxResponseBytes: 4096},
+		Auth:   config.AuthConfig{APIKey: "gateway-secret"},
+		Providers: map[string]config.ProviderConfig{
+			"chat-only":  {BaseURL: provider.URL + "/v1", APIKey: "provider-secret"},
+			"structured": {BaseURL: provider.URL + "/v1", APIKey: "provider-secret", Capabilities: []string{"structured"}},
+		},
+		Routes: map[string]string{"plain-model": "chat-only", "schema-model": "structured"},
+	}
+	server := httptest.NewServer(NewServer(cfg, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler())
+	defer server.Close()
+
+	call := func(model string) (int, []byte) {
+		t.Helper()
+		request, err := http.NewRequest(http.MethodPost, server.URL+"/v1/decisions", strings.NewReader(`{"mode":"structured","model":"`+model+`","input":{},"schema":{"type":"object","required":["allowed"],"properties":{"allowed":{"type":"boolean"}}}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("Authorization", "Bearer gateway-secret")
+		response, err := server.Client().Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(response.Body)
+		if closeErr := response.Body.Close(); closeErr != nil {
+			t.Fatal(closeErr)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return response.StatusCode, body
+	}
+	unsupported, _ := call("plain-model")
+	if unsupported != http.StatusBadRequest {
+		t.Fatalf("unsupported status = %d", unsupported)
+	}
+	invalid, body := call("schema-model")
+	if invalid != http.StatusBadGateway || strings.Contains(string(body), "yes") {
+		t.Fatalf("invalid output status=%d body=%s", invalid, body)
+	}
+}
+
 func TestSystemOneRejectsOversizedProviderResponse(t *testing.T) {
 	provider := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
 		_, _ = response.Write([]byte(`{"model":"jev-test","answers":{"x":{"type":"noul","noul":0.5}},"usage":{"input_tokens":1,"output_tokens":1},"padding":"too-large"}`))

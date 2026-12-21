@@ -124,6 +124,24 @@ paths:
         '429': { description: Upstream typed provider rate limit. }
         '502': { description: Provider request or response validation failed. }
         '503': { description: Upstream typed provider unavailable. }
+  /v1/decisions:
+    post:
+      operationId: createStructuredDecision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StructuredDecisionRequest' }
+      responses:
+        '200':
+          description: Explicit structured-mode decision with schema-validated result.
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/StructuredDecisionResponse' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '408': { description: Request expired or was canceled while waiting for a decision slot. }
+        '413': { description: Request body is too large. }
+        '502': { description: Provider request failed or returned invalid schema output. }
 components:
   securitySchemes:
     bearerAuth:
@@ -246,6 +264,25 @@ components:
             input_tokens: { type: integer, minimum: 0 }
             output_tokens: { type: integer, minimum: 0 }
       additionalProperties: true
+    StructuredDecisionRequest:
+      type: object
+      required: [mode, model, input, schema]
+      properties:
+        mode: { type: string, const: structured }
+        model: { type: string, minLength: 1 }
+        input: {}
+        schema: { type: object, description: JSON Schema for the expected decision result. }
+      additionalProperties: false
+    StructuredDecisionResponse:
+      type: object
+      required: [mode, provider, model, result]
+      properties:
+        mode: { type: string, const: structured }
+        provider: { type: string }
+        model: { type: string }
+        result: {}
+        usage: { type: object, additionalProperties: true }
+      additionalProperties: false
     ErrorResponse:
       type: object
       required: [error]

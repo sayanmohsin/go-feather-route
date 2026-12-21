@@ -147,6 +147,31 @@ compatibility risk if behavior-preserving tests pass. Rollback: revert the
 focused Go Feather commit; Thingd Cloud remains unchanged and LiteLLM remains
 the active reference gateway.
 
+## Addendum: in-process Go API and decisions
+
+The root `feather` package now wraps the existing router handler for direct
+chat, embeddings, streaming, native System One, and explicit structured
+decisions. The handler can also be mounted in the host application's server.
+This reuses the router's configuration, limits, provider selection, and
+redaction rules; it does not start another listener. Its local handler call
+path was compared with loopback HTTP using the same small chat workload in
+`BenchmarkGatewayChatPath`. Five short repetitions on an Apple M1 Max with Go
+1.27.5 gave medians of 97.6 µs, 17,397 B/op, and 220 allocs/op for direct Go;
+the local HTTP path measured 169.0 µs, 23,483 B/op, and 285 allocs/op. This is a
+directional microbenchmark for one request shape, not a model, streaming,
+concurrency, TLS, or production capacity result. See
+[`benchmarks.md`](benchmarks.md#in-process-go-api-versus-local-http) for the
+method and reproduction command.
+
+The structured decision path requires the explicit `structured` mode and an
+explicit provider capability, validates returned JSON against a caller schema,
+and does not fall back to native System One. Current deterministic tests cover
+valid output, unsupported capability, invalid output, direct chat, and SSE
+forwarding. Provider-specific schema compatibility, a cross-mode contract
+matrix, cancellation/timeout cases for each embedded operation, and the M0
+compatibility inventory remain open. The feature should not be treated as
+release-qualified until those checks are complete.
+
 ## Validation
 
 Passed before this report-only change:

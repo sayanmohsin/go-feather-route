@@ -37,6 +37,30 @@ and the metrics endpoint. They use deterministic in-process providers and
 report allocations and bytes per operation without exposing prompts, tokens,
 keys, or provider responses.
 
+### In-process Go API versus local HTTP
+
+`BenchmarkGatewayChatPath` sends the same small chat request through the Go
+package and through a loopback HTTP listener. Both use the same configured
+gateway and deterministic local fake provider. Five 150 ms repetitions on an
+Apple M1 Max with Go 1.27.5 produced these medians:
+
+| Path | Median time | Median bytes/op | Median allocs/op |
+| --- | ---: | ---: | ---: |
+| Direct Go API | 97.6 µs | 17,397 B | 220 |
+| Local HTTP | 169.0 µs | 23,483 B | 285 |
+
+This microbenchmark includes a loopback request to the fake provider in both
+paths and adds a loopback gateway request only to the HTTP path. It measures
+gateway call overhead for one small non-streaming response, not model
+generation, TLS, streaming, concurrency, or production capacity. The short
+repetitions and single host make the result directional; it does not establish
+a general application speedup. Reproduce it with:
+
+```bash
+go test -run '^$' -bench '^BenchmarkGatewayChatPath$' \
+  -benchmem -benchtime=150ms -count=5 .
+```
+
 For repeatable Docker measurements, run the warm/cold workload matrix for each
 gateway:
 

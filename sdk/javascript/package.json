@@ -1,0 +1,23 @@
+{
+  "name": "@sayanmohsin/go-feather-route",
+  "version": "0.1.7",
+  "private": true,
+  "description": "JavaScript HTTP client for Go Feather Route",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sayanmohsin/go-feather-route.git",
+    "directory": "sdk/javascript"
+  },
+  "files": ["index.js", "index.d.ts", "README.md"],
+  "publishConfig": { "access": "public" },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test" }
+}

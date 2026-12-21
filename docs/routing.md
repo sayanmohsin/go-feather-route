@@ -4,13 +4,9 @@ Model aliases and provider rules map client-facing model names to configured
 provider names. They are loaded from YAML, so adding a provider or model does
 not require a Go code change.
 
-```mermaid
-flowchart LR
-    request[model: gpt-4o-mini] --> alias[Configured alias]
-    alias --> provider[Provider client]
-    provider --> endpoint[Provider base URL /chat/completions]
-    endpoint --> result[JSON or SSE response]
-```
+The gateway matches the requested model against configuration, selects a
+provider client, forwards the request to its base URL, and returns the JSON or
+SSE response to the caller.
 
 The router first checks an exact `model_list` alias. For an unlisted model, it
 can use a matching `route_rules` pattern, including the provider prefix in

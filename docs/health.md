@@ -2,15 +2,9 @@
 
 Go Feather Route separates process health from provider readiness.
 
-```mermaid
-flowchart LR
-    probe[Platform probe] --> live[GET /health/live]
-    live --> process[HTTP process is running]
-    operator[Operator or load balancer] --> ready[GET /ready]
-    ready --> credentials[Configured route has provider credentials]
-    operator --> status[GET /status]
-    status --> metrics[GET /metrics]
-```
+Use `GET /health/live` for process liveness. Use `GET /ready` for local
+provider configuration readiness. Operators can inspect counters at
+`GET /status` and scrape `GET /metrics`.
 
 ## Endpoints
 
@@ -21,10 +15,14 @@ flowchart LR
 - `GET /metrics` is unauthenticated and returns a small Prometheus-compatible text response.
 
 The metrics include total requests, errors, authentication failures, active
-requests, active streams, active systemOne requests, completed and aborted
-streams, retry count, request duration, upstream duration, first-byte latency,
-configured model count, and response bytes. Typed upstream requests use the
-same provider/model route metrics as chat and embeddings.
+requests, active streams, active native System One requests, active decision
+requests across both decision modes, completed and aborted streams, retry
+count, request duration, upstream duration, first-byte latency, configured
+model count, and response bytes. The legacy `active_systemone` status field
+and `go_feather_route_active_systemone` metric count native System One requests
+only. Use `active_decisions` and `go_feather_route_active_decisions` for the
+combined count. Typed upstream requests use the same provider/model route
+metrics as chat and embeddings.
 
 Health endpoints do not make paid provider calls. Readiness confirms local
 configuration only; provider availability should be monitored with a bounded

@@ -232,8 +232,11 @@ routes:
 	if loaded.Server.MaxConcurrentSystemOne != 3 || !Supports(loaded.Providers["typesafe"].Capabilities, "systemone") {
 		t.Fatalf("config = %+v", loaded)
 	}
-	if Supports(nil, "systemone") || !Supports(nil, "chat") {
+	if Supports(nil, "systemone") || Supports(nil, "structured") || !Supports(nil, "chat") {
 		t.Fatal("legacy capability defaults are incorrect")
+	}
+	if !Supports([]string{"structured"}, "structured") {
+		t.Fatal("explicit structured capability was not honored")
 	}
 }
 

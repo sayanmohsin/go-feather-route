@@ -73,6 +73,9 @@ the cost in optional usage events from the reported token counts.
 from chat, embeddings, and streaming. It defaults to `2` and can be overridden
 with `GOFEATHERROUTE_MAX_CONCURRENT_SYSTEMONE`. Providers must explicitly list
 `systemone` in `capabilities`; typed requests never use model fallbacks.
+Chat providers must separately opt into `structured` for schema-constrained
+decisions. A provider with no capability list keeps legacy chat and embedding
+access but is not assumed to support either typed decision mode.
 
 Optional sanitized usage delivery is configured with `usage.endpoint`,
 `usage.api_key_env`, and `usage.timeout`. Usage events contain request and

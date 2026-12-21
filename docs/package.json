@@ -8,8 +8,6 @@
     "preview": "vitepress preview ."
   },
   "devDependencies": {
-    "mermaid": "^12.4.1",
-    "vitepress": "2.0.0-alpha.21",
-    "vitepress-mermaid-renderer": "^1.2.3"
+    "vitepress": "2.0.0-alpha.21"
   }
 }

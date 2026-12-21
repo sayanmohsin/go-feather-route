@@ -14,6 +14,9 @@
   --vp-c-text-2: #465b53;
   --vp-c-text-3: #60736b;
   --vp-c-divider: rgba(24, 60, 48, 0.16);
+  --vp-c-text-code: #7a3210;
+  --vp-code-block-bg: #edf3f1;
+  --vp-layout-max-width: 1440px;
   --vp-home-hero-name-color: transparent;
   --vp-home-hero-name-background: linear-gradient(120deg, #17251f 20%, #087c68 75%);
   --vp-home-hero-image-background-image: linear-gradient(135deg, rgba(8, 124, 104, 0.16), rgba(92, 128, 255, 0.08));
@@ -36,6 +39,8 @@
   --vp-c-text-2: #aabbb7;
   --vp-c-text-3: #71837f;
   --vp-c-divider: rgba(157, 190, 181, 0.16);
+  --vp-c-text-code: #ffd0ac;
+  --vp-code-block-bg: #111820;
   --vp-home-hero-name-background: linear-gradient(120deg, #f0f7f5 20%, #7df9d2 75%);
   --vp-home-hero-image-background-image: linear-gradient(135deg, rgba(125, 249, 210, 0.22), rgba(92, 128, 255, 0.12));
 }
@@ -43,6 +48,29 @@
 html,
 body {
   background: var(--vp-c-bg);
+}
+
+html { color-scheme: light; }
+.dark { color-scheme: dark; }
+
+:focus-visible {
+  outline: 3px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
+}
+
+.VPDoc a,
+.VPSidebar a {
+  text-underline-offset: 0.18em;
+}
+
+.VPDoc pre {
+  border: 1px solid var(--vp-c-divider);
+}
+
+.VPDoc :not(pre) > code {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 5px;
+  font-weight: 600;
 }
 
 .VPNavBar {
@@ -61,9 +89,9 @@ body {
 }
 
 .VPHero .text {
-  font-size: clamp(2.75rem, 5.2vw, 5rem);
+  font-size: clamp(2.5rem, 4.2vw, 4.25rem);
   line-height: 1.04;
-  max-width: 18ch;
+  max-width: 20ch;
 }
 
 .VPHero .actions .VPButton.alt {
@@ -111,12 +139,18 @@ body {
   background: var(--vp-c-bg-soft);
   padding: 22px;
   box-shadow: 0 12px 32px rgba(20, 40, 32, 0.08);
+  transition: border-color 160ms ease, transform 160ms ease, background-color 160ms ease;
 }
 
 .path-card:hover {
   border-color: var(--vp-c-brand-2);
+  background: var(--vp-c-bg-elv);
   transform: translateY(-2px);
-  transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.path-card:focus-visible {
+  outline-offset: 4px;
+  border-color: var(--vp-c-brand-1);
 }
 
 .path-card h3 {

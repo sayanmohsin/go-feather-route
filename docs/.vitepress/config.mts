@@ -1,8 +1,14 @@
 export default {
   title: "Go Feather Route",
-  description: "A fast, featherweight OpenAI-compatible model router written in Go.",
+  description: "A self-hosted Go gateway for chat, streaming, embeddings, and typed model decisions.",
   base: "/go-feather-route/",
   cleanUrls: true,
+  markdown: {
+    theme: {
+      light: "github-light",
+      dark: "github-dark",
+    },
+  },
   themeConfig: {
     nav: [
       { text: "Guide", link: "/getting-started" },
@@ -17,6 +23,7 @@ export default {
         items: [
           { text: "Overview", link: "/" },
           { text: "Getting started", link: "/getting-started" },
+          { text: "Go API", link: "/go-embedding" },
           { text: "Configuration", link: "/configuration" },
           { text: "Environment", link: "/environment" },
           { text: "Providers and routing", link: "/providers" },

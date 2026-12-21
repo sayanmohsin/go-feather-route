@@ -90,10 +90,10 @@ type ProviderConfig struct {
 
 // Supports reports whether a provider may serve an operation. Providers with
 // no capability list retain the legacy chat and embeddings behavior, while
-// typed systemOne access always requires explicit opt-in.
+// native and schema-structured decision access always requires explicit opt-in.
 func Supports(capabilities []string, capability string) bool {
 	if len(capabilities) == 0 {
-		return capability != "systemone"
+		return capability != "systemone" && capability != "structured"
 	}
 	for _, configured := range capabilities {
 		if configured == capability {
@@ -355,7 +355,7 @@ func validate(config *Config, env map[string]string) error {
 		}
 		seenCapabilities := make(map[string]struct{}, len(provider.Capabilities))
 		for _, capability := range provider.Capabilities {
-			if capability != "chat" && capability != "embeddings" && capability != "systemone" {
+			if capability != "chat" && capability != "embeddings" && capability != "systemone" && capability != "structured" {
 				return fmt.Errorf("providers.%s.capabilities contains unsupported capability %q", name, capability)
 			}
 			if _, ok := seenCapabilities[capability]; ok {

@@ -60,6 +60,30 @@ does not replay ambiguous failures, and does not use configured model fallbacks
 for typed requests. Cloud remains responsible for sanitization, quotas,
 reservations, fallback, and manual review.
 
+## Structured chat decisions
+
+Chat-compatible providers can serve schema-constrained decisions when
+`structured` is explicitly listed in their `capabilities`. Providers with no
+capability list do not receive structured decisions by default. The gateway
+sends a strict JSON Schema chat request and validates the returned content
+against the caller's schema before returning it. It reports the selected mode
+and provider and rejects unsupported routes or invalid output. It never
+switches to `/v1/systemone` automatically.
+
+```yaml
+providers:
+  openai:
+    base_url: "https://api.openai.com/v1"
+    api_key_env: "OPENAI_API_KEY"
+    capabilities: [chat, embeddings, structured]
+```
+
+Use `POST /v1/decisions` with `mode: structured`; see the
+[structured decision API](api.md#post-v1decisions). Provider support for strict
+JSON Schema output varies by model and endpoint and should be qualified with
+the actual provider. Any generated confidence field is not a calibrated
+probability.
+
 Provider `kind` selects provider-specific request behavior. The default
 `openai-compatible` kind forwards the shared OpenAI-compatible contract;
 `ollama` additionally maps configured aliases to local model names and maps

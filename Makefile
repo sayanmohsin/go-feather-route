@@ -8,10 +8,10 @@ NICE_CODE_FLAGS ?=
 
 # Pin Go 1.27-compatible tool releases so local and CI quality checks agree.
 STATICCHECK_VERSION := v0.8.2
-GOIMPORTS_VERSION := v0.53.0
+GOIMPORTS_VERSION := v0.54.0
 GOSEC_VERSION := v2.30.0
-GOVULNCHECK_VERSION := v1.10.0
-GOLANGCILINT_VERSION := v2.15.0
+GOVULNCHECK_VERSION := v1.11.0
+GOLANGCILINT_VERSION := v2.16.0
 
 .PHONY: tools fmt fmt-check test race coverage lint security config-check env-example-check nice-code nice-code-all nice-code-skills bench benchmark-go benchmark-litellm benchmark-matrix-go benchmark-matrix-litellm benchmark-deepseek build docker profile-goroutines check
 

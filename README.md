@@ -6,17 +6,17 @@
 [![Go](https://img.shields.io/badge/go-1.27.5-00ADD8.svg)](https://go.dev/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-00ADD8.svg)](LICENSE)
 
-## A small, self-hosted OpenAI-compatible model gateway written in Go
+## Route model requests from one small Go service
 
-Go Feather Route is a small Go 1.27.5 gateway for routing chat and embeddings
-requests to OpenAI-compatible provider endpoints. It gives applications one
-authenticated boundary for provider credentials, model aliases, request
-limits, retries, timeouts, and streaming responses.
+Go Feather Route is a self-hosted gateway for chat, streaming, embeddings, and
+typed decisions. Applications use the OpenAI-compatible HTTP API. Provider
+keys stay in the gateway process; model names
+and provider routes stay in configuration.
 
 Run one service on a VM, edge host, homelab, or container. The core gateway
 needs no database, queue, dashboard, or separate platform runtime.
 
-[Documentation](https://sayanmohsin.github.io/go-feather-route/) · [API reference](docs/api.md) · [Benchmarks](docs/benchmarks.md) · [Docker Hub](https://hub.docker.com/r/sayanmohsin/go-feather-route)
+[Documentation](https://sayanmohsin.github.io/go-feather-route/) · [Quickstart](docs/getting-started.md) · [API reference](docs/api.md) · [Benchmarks](docs/benchmarks.md) · [Docker Hub](https://hub.docker.com/r/sayanmohsin/go-feather-route)
 
 New here? Start with the [getting-started guide](docs/getting-started.md), or
 use the quickstart here. Check the [compatibility contract](docs/litellm-compatibility.md)
@@ -43,8 +43,11 @@ curl -H 'Authorization: Bearer gateway-key' http://127.0.0.1:4000/v1/models
 The gateway reads process environment variables and does not load `.env` files
 automatically. See [environment configuration](docs/environment.md) for all
 settings and [Docker deployment](docs/docker.md) for container setup.
+Go applications can call chat, streaming, embeddings, and typed decisions
+directly in process, or mount the HTTP handler inside their own server. See
+[using Go in an application](docs/go-embedding.md).
 
-## Capabilities
+## What you can route
 
 - OpenAI-compatible Chat Completions and embeddings requests and errors.
 - Configurable provider base URLs and model aliases.
@@ -52,6 +55,8 @@ settings and [Docker deployment](docs/docker.md) for container setup.
 - Non-streaming and Server-Sent Events streaming responses.
 - Opt-in typed `POST /v1/systemone` decisions for bounded `choice`, `noul`,
   and `score` questions, with provider credentials kept behind the gateway.
+- Explicit `POST /v1/decisions` structured chat decisions, validated against
+  caller-supplied JSON Schema and returned with the selected mode and provider.
 - Bounded request bodies, timeouts, retries, and concurrent work.
 - Liveness, readiness, status, model status, Prometheus-style metrics, and
   opt-in private runtime diagnostics.
@@ -92,11 +97,10 @@ flowchart LR
 The router does not embed Thingd and does not access databases directly. The
 planned connector will use the authenticated Thingd MCP boundary when added.
 
-Typed `systemOne` decisions are a separate opt-in capability. They use a
-dedicated concurrency limit, require an explicit provider capability, and do
-not replay ambiguous requests or use provider fallbacks. See the
-[typed provider guide](docs/providers.md#typed-systemone-providers) and
-[API contract](docs/api.md#post-v1systemone).
+Native System One and structured chat decisions are separate opt-in
+capabilities. The gateway never silently switches between them. See the
+[provider guide](docs/providers.md#typed-systemone-providers) and the
+[decision API](docs/api.md#post-v1decisions).
 
 ## Send requests locally
 

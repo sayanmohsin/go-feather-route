@@ -48,6 +48,7 @@ type Server struct {
 	activeChat         atomic.Int64
 	activeEmbeddings   atomic.Int64
 	activeSystemOne    atomic.Int64
+	activeDecisions    atomic.Int64
 	activeStreams      atomic.Int64
 	streamsTotal       atomic.Uint64
 	streamCompleted    atomic.Uint64
@@ -202,6 +203,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/chat/completions", s.chat)
 	mux.HandleFunc("POST /v1/embeddings", s.embeddings)
 	mux.HandleFunc("POST /v1/systemone", s.systemOne)
+	mux.HandleFunc("POST /v1/decisions", s.structuredDecision)
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		started := time.Now()
 		tracked := &metricsResponseWriter{ResponseWriter: response}
@@ -272,6 +274,7 @@ func (s *Server) status(response http.ResponseWriter, _ *http.Request) {
 		"active_chat":                 s.activeChat.Load(),
 		"active_embeddings":           s.activeEmbeddings.Load(),
 		"active_systemone":            s.activeSystemOne.Load(),
+		"active_decisions":            s.activeDecisions.Load(),
 		"streams":                     s.activeStreams.Load(),
 		"streams_total":               s.streamsTotal.Load(),
 		"streams_completed":           s.streamCompleted.Load(),
@@ -325,6 +328,7 @@ func (s *Server) metrics(response http.ResponseWriter, _ *http.Request) {
 	_, _ = fmt.Fprintf(response, "go_feather_route_active_chat_requests %d\n", s.activeChat.Load())
 	_, _ = fmt.Fprintf(response, "go_feather_route_active_embeddings %d\n", s.activeEmbeddings.Load())
 	_, _ = fmt.Fprintf(response, "go_feather_route_active_systemone %d\n", s.activeSystemOne.Load())
+	_, _ = fmt.Fprintf(response, "go_feather_route_active_decisions %d\n", s.activeDecisions.Load())
 	_, _ = fmt.Fprintf(response, "go_feather_route_active_streams %d\n", s.activeStreams.Load())
 	_, _ = fmt.Fprintf(response, "go_feather_route_streams_total %d\n", s.streamsTotal.Load())
 	_, _ = fmt.Fprintf(response, "go_feather_route_streams_completed_total %d\n", s.streamCompleted.Load())
@@ -603,7 +607,9 @@ func (s *Server) embeddings(response http.ResponseWriter, request *http.Request)
 
 func (s *Server) systemOne(response http.ResponseWriter, request *http.Request) {
 	s.activeSystemOne.Add(1)
+	s.activeDecisions.Add(1)
 	defer s.activeSystemOne.Add(-1)
+	defer s.activeDecisions.Add(-1)
 	request.Body = http.MaxBytesReader(response, request.Body, s.config.Server.MaxBodyBytes)
 	body, err := io.ReadAll(request.Body)
 	if err != nil {
@@ -674,6 +680,143 @@ func (s *Server) systemOne(response http.ResponseWriter, request *http.Request) 
 	copyHeaders(response.Header(), upstream.Header)
 	response.WriteHeader(upstream.StatusCode)
 	_, _ = response.Write(responseBody)
+}
+
+func (s *Server) structuredDecision(response http.ResponseWriter, request *http.Request) {
+	s.activeDecisions.Add(1)
+	defer s.activeDecisions.Add(-1)
+	request.Body = http.MaxBytesReader(response, request.Body, s.config.Server.MaxBodyBytes)
+	body, err := io.ReadAll(request.Body)
+	if err != nil {
+		s.limitRejections.Add(1)
+		s.writeError(response, http.StatusRequestEntityTooLarge, "request body is too large or unreadable")
+		return
+	}
+	envelope, err := contract.DecodeStructuredDecisionRequest(body)
+	if err != nil {
+		s.writeError(response, http.StatusBadRequest, err.Error())
+		return
+	}
+	selectionStarted := time.Now()
+	clients, err := s.clientsForCapability(envelope.Model, "structured", false)
+	s.recordDuration(&s.selectionMs, time.Since(selectionStarted))
+	if err != nil || len(clients) == 0 {
+		s.writeError(response, http.StatusBadRequest, "no configured provider supports structured decisions for this model")
+		return
+	}
+	ctx, cancel := context.WithTimeout(request.Context(), s.config.Server.RequestTimeout)
+	defer cancel()
+	select {
+	case s.systemOneSemaphore <- struct{}{}:
+		defer func() { <-s.systemOneSemaphore }()
+	case <-ctx.Done():
+		s.cancellations.Add(1)
+		s.limitRejections.Add(1)
+		s.writeError(response, http.StatusRequestTimeout, "request timed out while waiting for a decision slot")
+		return
+	}
+	ctx = provider.WithRequestID(ctx, request.Header.Get("X-Request-ID"))
+	client := clients[0]
+	chatBody, err := structuredChatRequest(envelope)
+	if err != nil {
+		s.writeError(response, http.StatusBadRequest, "structured decision request is invalid")
+		return
+	}
+	upstreamStarted := time.Now()
+	upstream, err := client.Chat(ctx, chatBody, false)
+	upstreamDuration := time.Since(upstreamStarted)
+	s.recordDuration(&s.upstreamMs, upstreamDuration)
+	s.upstreamHistogram.observe(upstreamDuration)
+	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			s.cancellations.Add(1)
+		}
+		s.providerErrors.Add(1)
+		s.writeError(response, http.StatusBadGateway, "structured provider request failed")
+		return
+	}
+	defer func() { _ = upstream.Body.Close() }()
+	s.recordDuration(&s.connectionMs, upstream.ConnectionDuration)
+	s.recordDuration(&s.firstResponseMs, upstream.FirstResponseDuration)
+	s.recordRouteMetric(client.ProviderName(), envelope.Model, upstream.StatusCode, upstream.Attempts)
+	s.retries.Add(retryCount(upstream.Attempts))
+	if upstream.StatusCode >= http.StatusBadRequest {
+		s.providerErrors.Add(1)
+		_, _ = readBounded(upstream.Body, s.config.Server.MaxResponseBytes)
+		s.writeError(response, upstream.StatusCode, "structured provider request failed")
+		return
+	}
+	responseBody, ok := readBounded(upstream.Body, s.config.Server.MaxResponseBytes)
+	if !ok {
+		s.writeError(response, http.StatusBadGateway, "upstream response exceeded configured limit")
+		return
+	}
+	result, tokenUsage, err := structuredChatResult(responseBody, envelope.Schema)
+	if err != nil {
+		s.providerErrors.Add(1)
+		s.writeError(response, http.StatusBadGateway, "provider returned invalid structured decision output")
+		return
+	}
+	resultBody, err := json.Marshal(contract.StructuredDecisionResponse{
+		Mode: "structured", Provider: client.ProviderName(), Model: envelope.Model,
+		Result: result, Usage: tokenUsage,
+	})
+	if err != nil {
+		s.writeError(response, http.StatusInternalServerError, "could not encode structured decision result")
+		return
+	}
+	s.reportUsage(request, client.ProviderName(), envelope.Model, usage.ParseJSON(responseBody), upstreamDuration, upstream.Attempts, false)
+	response.Header().Set("Content-Type", "application/json")
+	response.WriteHeader(http.StatusOK)
+	_, _ = response.Write(resultBody)
+}
+
+func structuredChatRequest(request contract.StructuredDecisionRequest) ([]byte, error) {
+	format := map[string]any{
+		"type": "json_schema",
+		"json_schema": map[string]any{
+			"name": "decision_result", "strict": true, "schema": request.Schema,
+		},
+	}
+	messages := []map[string]string{{"role": "user", "content": string(request.Input)}}
+	body, err := json.Marshal(map[string]any{
+		"model": request.Model, "messages": messages, "response_format": format,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return body, nil
+}
+
+func structuredChatResult(data, schema []byte) (json.RawMessage, json.RawMessage, error) {
+	var response struct {
+		Choices []struct {
+			Message struct {
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+		Usage json.RawMessage `json:"usage"`
+	}
+	if err := json.Unmarshal(data, &response); err != nil || len(response.Choices) == 0 {
+		return nil, nil, errors.New("provider response has no chat choice")
+	}
+	content := response.Choices[0].Message.Content
+	var output []byte
+	if err := json.Unmarshal(content, &output); err != nil {
+		var text string
+		if err := json.Unmarshal(content, &text); err != nil {
+			return nil, nil, errors.New("provider content is not a JSON string")
+		}
+		output = []byte(text)
+	}
+	result, err := contract.ValidateStructuredOutput(schema, output)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(response.Usage) > 0 && !json.Valid(response.Usage) {
+		return nil, nil, errors.New("provider usage is invalid")
+	}
+	return result, response.Usage, nil
 }
 
 func (s *Server) recordRouteMetric(providerName, model string, status, attempts int) {

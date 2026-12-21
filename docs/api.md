@@ -6,17 +6,10 @@ endpoints. The complete machine-readable contract is in
 
 ## Request flow
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant G as Gateway
-    participant P as Provider
-    C->>G: POST /v1/chat/completions
-    G->>G: Authenticate and apply limits
-    G->>P: Forward model request
-    P-->>G: JSON or SSE response
-    G-->>C: OpenAI-compatible response
-```
+1. The client sends a request to the gateway.
+2. The gateway authenticates it, applies limits, and selects a provider.
+3. The provider returns JSON or an SSE stream.
+4. The gateway forwards the compatible response and records bounded usage data.
 
 ## Authentication
 
@@ -26,6 +19,7 @@ Set `Authorization: Bearer <GOFEATHERROUTE_API_KEY>` for protected routes:
 - `POST /v1/chat/completions`
 - `POST /v1/embeddings`
 - `POST /v1/systemone`
+- `POST /v1/decisions`
 - `GET /status/models`
 - `GET /status/models/{model}`
 
@@ -65,7 +59,10 @@ not preserved. Provider usage metadata is retained.
 curl http://127.0.0.1:4000/v1/embeddings \
   -H 'Authorization: Bearer gateway-key' \
   -H 'Content-Type: application/json' \
-  -d '{"model":"text-embedding-3-small","input":["first record","second record"]}'
+  -d '{
+    "model": "text-embedding-3-small",
+    "input": ["first record", "second record"]
+  }'
 ```
 
 ### `POST /v1/chat/completions`
@@ -78,7 +75,10 @@ applied. Use `stream: true` for Server-Sent Events forwarding.
 curl http://127.0.0.1:4000/v1/chat/completions \
   -H 'Authorization: Bearer gateway-key' \
   -H 'Content-Type: application/json' \
-  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Hello"}]}'
+  -d '{
+    "model": "gpt-4o-mini",
+    "messages": [{"role": "user", "content": "Hello"}]
+  }'
 ```
 
 ### `POST /v1/systemone`
@@ -97,8 +97,49 @@ generic `502` without exposing the provider response.
 curl http://127.0.0.1:4000/v1/systemone \
   -H 'Authorization: Bearer gateway-key' \
   -H 'Content-Type: application/json' \
-  -d '{"model":"jev-latest","state":{"source":"sanitized-schema"},"questions":{"sensitive":{"type":"noul","instructions":"Is this field sensitive?"}}}'
+  -d '{
+    "model": "jev-latest",
+    "state": {"source": "sanitized-schema"},
+    "questions": {
+      "sensitive": {
+        "type": "noul",
+        "instructions": "Is this field sensitive?"
+      }
+    }
+  }'
 ```
+
+### `POST /v1/decisions`
+
+Accepts a chat-model decision only when the request explicitly sets
+`"mode":"structured"` and the selected provider explicitly advertises the
+`structured` capability. The request includes arbitrary JSON `input` and a
+JSON Schema. The gateway sends the schema using the provider's structured chat
+output format and validates the returned JSON before responding.
+
+```bash
+curl http://127.0.0.1:4000/v1/decisions \
+  -H 'Authorization: Bearer gateway-key' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "mode": "structured",
+    "model": "gpt-4o-mini",
+    "input": {"text": "Allow access?"},
+    "schema": {
+      "type": "object",
+      "properties": {"allow": {"type": "boolean"}},
+      "required": ["allow"],
+      "additionalProperties": false
+    }
+  }'
+```
+
+The response identifies `mode`, `provider`, `model`, and the validated
+`result`, with provider usage when available. Unsupported capability is a
+`400`; invalid provider output is a generic `502`. This mode does not fall back
+to native System One. It does not turn a chat model's confidence into a
+calibrated probability. Use `/v1/systemone` for providers implementing the
+native contract.
 
 ## Errors
 

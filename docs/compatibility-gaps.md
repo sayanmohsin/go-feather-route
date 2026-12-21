@@ -18,6 +18,8 @@ status and any migration decision must be verified separately.
 | Bounded retries and ordered fallbacks | Supported | Retryable HTTP responses advance through configured providers; ambiguous transport failures are not replayed | P0 |
 | Timeout behavior | Supported | Request context uses the configured upstream timeout | P1 |
 | Embedding endpoint | Supported | Single and batch forwarding plus response validation tests exist; Ollama alias mapping is covered | P0 |
+| Native System One decisions | Supported | Explicit `/v1/systemone` contract, typed response validation, bounded concurrency, and provider capability checks are covered by router tests | P0 |
+| Structured JSON Schema decisions | Partial | Explicit `/v1/decisions` mode and output validation are implemented; provider-specific schema support and broad schema fixtures still need qualification | P0 |
 | Embedding worker payloads | Not verified | Replay the Cloud worker-shaped batch and failure cases | P0 |
 | Project memory workloads | Not verified | Validate indexing, retrieval, dimensions, and rebuild behavior through the gateway | P0 |
 | OpenAI-compatible errors | Partial | Error forwarding exists; compare exact Cloud error parsing and status expectations | P1 |
@@ -25,7 +27,7 @@ status and any migration decision must be verified separately.
 | Usage and reservation accounting | Partial | Optional normalized usage events are delivered best-effort; consumer deduplication, quotas, and settlement require separate verification | P0 |
 | Cloud caching and quotas | Cloud-owned | Must remain outside the gateway and be tested during a future integration phase | P0 |
 | Health and readiness | Supported | Liveness, readiness, status, model status, and metrics endpoints exist | P1 |
-| Low-memory operation | Measured baseline | Repeat representative workloads with immutable images and recorded cgroup data | P1 |
+| Low-memory operation | Not qualified | Repeat representative workloads with immutable images and recorded cgroup data; existing microbenchmarks do not establish a container resource envelope | P1 |
 
 ## Priority meaning
 

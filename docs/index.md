@@ -1,104 +1,73 @@
 ---
 layout: home
-title: Go Feather Route — a small model gateway in Go
-description: Route supported chat and embeddings requests through a small, self-hosted OpenAI-compatible gateway.
+title: Go Feather Route
+description: One self-hosted Go gateway for model chat, streaming, embeddings, and typed decisions.
 
 hero:
   name: Go Feather Route
-  text: Route models. Keep the footprint small.
-  tagline: One self-hosted endpoint for supported chat, embeddings, and streaming requests. Keep provider credentials on the server and route models through configuration.
+  text: One gateway. Many models.
+  tagline: Put one authenticated, configurable boundary between your applications and model providers.
   actions:
     - theme: brand
-      text: Start routing →
+      text: Start the gateway →
       link: /getting-started
+    - theme: alt
+      text: View the API
+      link: /api
+    - theme: alt
+      text: Use from Go
+      link: /go-embedding
     - theme: alt
       text: View on GitHub
       link: https://github.com/sayanmohsin/go-feather-route
 
 features:
-  - icon: ⚡
-    title: One small service
-    details: Run a static Go binary without a database, queue, or dashboard.
-  - icon: ◌
-    title: Bounded work
-    details: Set request limits, timeouts, and separate concurrency caps for chat, embeddings, and streams.
-  - icon: ≋
-    title: Stream responses
-    details: Forward server-sent events and cancel upstream work when clients disconnect.
   - icon: ⇄
-    title: Supported API surface
-    details: Route Chat Completions and embeddings with model discovery; other OpenAI APIs are not implied.
+    title: One endpoint
+    details: Route chat, streamed responses, and embeddings through configured model aliases.
+  - icon: ◉
+    title: Typed decisions
+    details: Choose native System One decisions or schema-validated chat decisions explicitly.
+  - icon: ⏱
+    title: Bounded work
+    details: Set body limits, timeouts, and separate concurrency caps for interactive and embedding requests.
+  - icon: ⚙
+    title: Small deployment
+    details: Run a static Go service without a database, queue, or dashboard.
 ---
 
-<div class="benchmark-note">
-  <strong>Compatibility:</strong> the current surface covers chat completions,
-  embeddings, model discovery, and server-sent events. Provider behavior still
-  varies; review the <a href="https://sayanmohsin.github.io/go-feather-route/litellm-compatibility">compatibility contract</a>
-  and <a href="https://sayanmohsin.github.io/go-feather-route/compatibility-gaps">known gaps</a> before switching an integration.
-</div>
+Use Go Feather Route when an application needs a single place to manage model
+routes, provider credentials, and request limits. Run the OpenAI-compatible
+gateway as a service or call its public Go package inside an existing Go
+process.
 
-The gateway also has an opt-in typed `POST /v1/systemone` extension for bounded
-choice, noul, and score decisions. It is a separate contract, not part of the
-OpenAI-compatible surface; see the [typed provider guide](providers.md#typed-systemone-providers).
-
-## How a request moves
-
-```mermaid
-flowchart LR
-    client[OpenAI-compatible client] --> auth[Bearer authentication]
-    auth --> limits[Body, timeout, and concurrency limits]
-    limits --> route[Model alias routing]
-    route --> upstream[OpenAI-compatible provider]
-    upstream --> response[JSON or streamed SSE response]
-    response --> client
-```
-
-## Choose your next step
+## Choose how to connect
 
 <div class="path-grid">
-  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/getting-started"><h3>Run it locally</h3><p>Start the gateway with one provider key, then verify health and model access.</p></a>
-  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/docker"><h3>Deploy with Docker</h3><p>Run the non-root image and inject provider credentials when the container starts.</p></a>
-  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/configuration"><h3>Configure model routes</h3><p>Map client-facing model names to provider models and set fallback behavior.</p></a>
-  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/authentication"><h3>Protect the endpoint</h3><p>Set the gateway bearer token and review the authentication boundary.</p></a>
-  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/benchmarks"><h3>Review benchmark evidence</h3><p>See the exact workload and platform limits behind the reference measurements.</p></a>
-  <a class="path-card" href="https://sayanmohsin.github.io/go-feather-route/troubleshooting"><h3>Troubleshoot a run</h3><p>Check common configuration, connection, readiness, and provider errors.</p></a>
+  <a class="path-card" href="./getting-started"><h3>Run the gateway</h3><p>Start it locally with a provider key, configure a model alias, and send your first request.</p></a>
+  <a class="path-card" href="./go-embedding"><h3>Use it from Go</h3><p>Call chat, streaming, embeddings, and typed decisions directly, or mount the HTTP handler.</p></a>
+  <a class="path-card" href="./providers"><h3>Configure providers</h3><p>Review provider capabilities, aliases, and routing behavior.</p></a>
+  <a class="path-card" href="./docker"><h3>Deploy with Docker</h3><p>Run the non-root image and inject credentials at startup.</p></a>
 </div>
 
-<div class="benchmark-note">
-  <strong>Performance evidence:</strong> reference measurements are workload- and
-  platform-specific, not production guarantees. Read the
-  <a href="https://sayanmohsin.github.io/go-feather-route/benchmarks">benchmark methodology and results</a> before using them
-  to size a deployment.
-</div>
+## Request path
 
-## Long-term direction
+1. The application sends an OpenAI-compatible request with its gateway key.
+2. The gateway validates and bounds the request, then resolves the model route.
+3. The selected provider returns JSON or SSE; the gateway forwards the response.
 
-The project is designed to remain a small operational boundary as its
-capabilities grow: more compatible providers, multimodal requests, per-tenant
-quotas, usage metrics, health-aware routing, graceful degradation, memory-aware
-deployment profiles, and a planned Thingd MCP data boundary.
+## Decision behavior
 
-```mermaid
-flowchart TB
-    gateway[Go Feather Route]
-    gateway --> chat[Chat and streaming]
-    gateway --> models[Model discovery and aliases]
-    gateway --> ops[Health, readiness, and metrics]
-    gateway --> embeddings[Embeddings]
-    gateway -. opt-in .-> systemone[Typed systemOne decisions]
-    gateway -. planned, separate .-> thingd[Thingd MCP data capabilities]
-```
+Choose the decision mode in the request. `POST /v1/systemone` uses a provider's
+native typed decision contract. `POST /v1/decisions` asks a chat model for
+schema-constrained JSON and validates the result. Providers must explicitly
+advertise each capability. The gateway never switches modes automatically and
+does not treat generated confidence as calibrated probability.
 
-## Start with Docker
+## Read the evidence
 
-<pre class="terminal-panel"><code>docker run --rm -p 4000:4000 \
-  -e GOFEATHERROUTE_API_KEY=gateway-key \
-  -e OPENAI_API_KEY=your-key \
-  sayanmohsin/go-feather-route:0.1.0</code></pre>
-
-The router owns authentication, limits, provider selection, streaming, and
-operational boundaries. Provider credentials are injected at runtime. Read the
-  [security model](https://sayanmohsin.github.io/go-feather-route/security),
-  [API reference](https://sayanmohsin.github.io/go-feather-route/api), and
-  [deployment guide](https://sayanmohsin.github.io/go-feather-route/deployment)
-  before placing it behind a public endpoint.
+Compatibility varies by provider and request shape. Check the [API reference](/api),
+[provider guide](/providers), [known gaps](/compatibility-gaps), and
+[benchmark methodology](/benchmarks) before relying on a capability or a
+performance number. Measurements apply only to their documented workloads and
+platforms.
