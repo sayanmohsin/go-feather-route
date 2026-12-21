@@ -10,20 +10,20 @@ and usage reporting. The host application owns any listener, TLS, and shutdown.
 package main
 
 import (
-	"log"
-	"net/http"
+  "log"
+  "net/http"
 
-	feather "github.com/sayanmohsin/go-feather-route"
+  feather "github.com/sayanmohsin/go-feather-route"
 )
 
 func main() {
-	gateway, err := feather.New(feather.Options{ConfigPath: "config/defaults.yaml"})
-	if err != nil {
-		log.Fatal(err)
-	}
-	mux := http.NewServeMux()
-	mux.Handle("/", gateway.Handler())
-	log.Fatal(http.ListenAndServeTLS(":8443", "server.crt", "server.key", mux))
+  gateway, err := feather.New(feather.Options{ConfigPath: "config/defaults.yaml"})
+  if err != nil {
+    log.Fatal(err)
+  }
+  mux := http.NewServeMux()
+  mux.Handle("/", gateway.Handler())
+  log.Fatal(http.ListenAndServeTLS(":8443", "server.crt", "server.key", mux))
 }
 ```
 
@@ -40,22 +40,22 @@ headers, and raw JSON body so provider extension fields remain available.
 
 ```go
 func ask(ctx context.Context, gateway *feather.Gateway) error {
-	response, err := gateway.Chat(ctx, feather.ChatRequest{
-		Model:    "gpt-4o-mini",
-		Messages: json.RawMessage(`[{"role":"user","content":"Hello"}]`),
-		Extra: map[string]json.RawMessage{
-			"temperature": json.RawMessage(`0.2`),
-		},
-	})
-	if err != nil {
-		return err
-	}
-	var result feather.ChatCompletionResponse
-	if err := response.Decode(&result); err != nil {
-		return err
-	}
-	fmt.Println(result.Choices[0].Message.Content)
-	return nil
+  response, err := gateway.Chat(ctx, feather.ChatRequest{
+    Model:    "gpt-4o-mini",
+    Messages: json.RawMessage(`[{"role":"user","content":"Hello"}]`),
+    Extra: map[string]json.RawMessage{
+      "temperature": json.RawMessage(`0.2`),
+    },
+  })
+  if err != nil {
+    return err
+  }
+  var result feather.ChatCompletionResponse
+  if err := response.Decode(&result); err != nil {
+    return err
+  }
+  fmt.Println(result.Choices[0].Message.Content)
+  return nil
 }
 ```
 
@@ -70,19 +70,19 @@ also available for provider extension fields.
 
 ```go
 func embed(ctx context.Context, gateway *feather.Gateway) error {
-	response, err := gateway.Embeddings(ctx, feather.EmbeddingRequest{
-		Model: "text-embedding-3-small",
-		Input: json.RawMessage(`"A small example"`),
-	})
-	if err != nil {
-		return err
-	}
-	var result feather.EmbeddingResponse
-	if err := response.Decode(&result); err != nil {
-		return err
-	}
-	fmt.Printf("received %d vectors\n", len(result.Data))
-	return nil
+  response, err := gateway.Embeddings(ctx, feather.EmbeddingRequest{
+    Model: "text-embedding-3-small",
+    Input: json.RawMessage(`"A small example"`),
+  })
+  if err != nil {
+    return err
+  }
+  var result feather.EmbeddingResponse
+  if err := response.Decode(&result); err != nil {
+    return err
+  }
+  fmt.Printf("received %d vectors\n", len(result.Data))
+  return nil
 }
 ```
 
@@ -91,21 +91,21 @@ chat output against the supplied JSON Schema:
 
 ```go
 func decide(ctx context.Context, gateway *feather.Gateway) error {
-	response, err := gateway.StructuredDecision(ctx, feather.StructuredDecisionRequest{
-		Mode:   "structured",
-		Model:  "gpt-4o-mini",
-		Input:  json.RawMessage(`{"text":"Allow access?"}`),
-		Schema: json.RawMessage(`{"type":"object","properties":{"allow":{"type":"boolean"}},"required":["allow"],"additionalProperties":false}`),
-	})
-	if err != nil {
-		return err
-	}
-	var result feather.StructuredDecisionResponse
-	if err := response.Decode(&result); err != nil {
-		return err
-	}
-	fmt.Printf("mode=%s provider=%s result=%s\n", result.Mode, result.Provider, result.Result)
-	return nil
+  response, err := gateway.StructuredDecision(ctx, feather.StructuredDecisionRequest{
+    Mode:   "structured",
+    Model:  "gpt-4o-mini",
+    Input:  json.RawMessage(`{"text":"Allow access?"}`),
+    Schema: json.RawMessage(`{"type":"object","properties":{"allow":{"type":"boolean"}},"required":["allow"],"additionalProperties":false}`),
+  })
+  if err != nil {
+    return err
+  }
+  var result feather.StructuredDecisionResponse
+  if err := response.Decode(&result); err != nil {
+    return err
+  }
+  fmt.Printf("mode=%s provider=%s result=%s\n", result.Mode, result.Provider, result.Result)
+  return nil
 }
 ```
 
@@ -115,25 +115,25 @@ chat-model confidence is not a calibrated probability.
 
 ```go
 func classify(ctx context.Context, gateway *feather.Gateway) error {
-	response, err := gateway.SystemOne(ctx, feather.SystemOneRequest{
-		Model: "jev-latest",
-		State: json.RawMessage(`{"text":"Example content"}`),
-		Questions: map[string]feather.SystemOneQuestion{
-			"sensitive": {
-				Type:         "noul",
-				Instructions: json.RawMessage(`"Is this sensitive?"`),
-			},
-		},
-	})
-	if err != nil {
-		return err
-	}
-	var result feather.SystemOneResponse
-	if err := response.Decode(&result); err != nil {
-		return err
-	}
-	fmt.Printf("received %d answers\n", len(result.Answers))
-	return nil
+  response, err := gateway.SystemOne(ctx, feather.SystemOneRequest{
+    Model: "jev-latest",
+    State: json.RawMessage(`{"text":"Example content"}`),
+    Questions: map[string]feather.SystemOneQuestion{
+      "sensitive": {
+        Type:         "noul",
+        Instructions: json.RawMessage(`"Is this sensitive?"`),
+      },
+    },
+  })
+  if err != nil {
+    return err
+  }
+  var result feather.SystemOneResponse
+  if err := response.Decode(&result); err != nil {
+    return err
+  }
+  fmt.Printf("received %d answers\n", len(result.Answers))
+  return nil
 }
 ```
 
@@ -145,19 +145,19 @@ Closing it cancels upstream work and releases the configured concurrency slot.
 
 ```go
 func stream(ctx context.Context, gateway *feather.Gateway, output io.Writer) error {
-	stream, err := gateway.Stream(ctx, feather.ChatRequest{
-		Model:    "gpt-4o-mini",
-		Messages: json.RawMessage(`[{"role":"user","content":"Tell me a short story."}]`),
-	})
-	if err != nil {
-		return err
-	}
-	defer func() { _ = stream.Close() }()
-	if stream.StatusCode >= http.StatusBadRequest {
-		return fmt.Errorf("stream request failed with HTTP %d", stream.StatusCode)
-	}
-	_, err = io.Copy(output, stream.Body)
-	return err
+  stream, err := gateway.Stream(ctx, feather.ChatRequest{
+    Model:    "gpt-4o-mini",
+    Messages: json.RawMessage(`[{"role":"user","content":"Tell me a short story."}]`),
+  })
+  if err != nil {
+    return err
+  }
+  defer func() { _ = stream.Close() }()
+  if stream.StatusCode >= http.StatusBadRequest {
+    return fmt.Errorf("stream request failed with HTTP %d", stream.StatusCode)
+  }
+  _, err = io.Copy(output, stream.Body)
+  return err
 }
 ```
 
