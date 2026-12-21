@@ -44,10 +44,10 @@ process.
 ## Choose how to connect
 
 <div class="path-grid">
-  <a class="path-card" href="./getting-started"><h3>Run the gateway</h3><p>Start it locally with a provider key, configure a model alias, and send your first request.</p></a>
-  <a class="path-card" href="./go-embedding"><h3>Use it from Go</h3><p>Call chat, streaming, embeddings, and typed decisions directly, or mount the HTTP handler.</p></a>
-  <a class="path-card" href="./providers"><h3>Configure providers</h3><p>Review provider capabilities, aliases, and routing behavior.</p></a>
-  <a class="path-card" href="./docker"><h3>Deploy with Docker</h3><p>Run the non-root image and inject credentials at startup.</p></a>
+  <a class="path-card" href="./getting-started.md"><h3>Run the gateway</h3><p>Start it locally with a provider key, configure a model alias, and send your first request.</p></a>
+  <a class="path-card" href="./go-embedding.md"><h3>Use it from Go</h3><p>Call chat, streaming, embeddings, and typed decisions directly, or mount the HTTP handler.</p></a>
+  <a class="path-card" href="./providers.md"><h3>Configure providers</h3><p>Review provider capabilities, aliases, and routing behavior.</p></a>
+  <a class="path-card" href="./docker.md"><h3>Deploy with Docker</h3><p>Run the non-root image and inject credentials at startup.</p></a>
 </div>
 
 ## Request path
@@ -66,8 +66,8 @@ does not treat generated confidence as calibrated probability.
 
 ## Read the evidence
 
-Compatibility varies by provider and request shape. Check the [API reference](/api),
-[provider guide](/providers), [known gaps](/compatibility-gaps), and
-[benchmark methodology](/benchmarks) before relying on a capability or a
+Compatibility varies by provider and request shape. Check the [API reference](./api.md),
+[provider guide](./providers.md), [known gaps](./compatibility-gaps.md), and
+[benchmark methodology](./benchmarks.md) before relying on a capability or a
 performance number. Measurements apply only to their documented workloads and
 platforms.
